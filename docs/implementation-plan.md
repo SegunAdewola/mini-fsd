@@ -598,18 +598,26 @@ against the settled value.
   on the CPU and through CoreML (FP16 only means something there: ONNX Runtime's
   ARM CPU kernels don't speed it up), and thread caps of 1, 2 and 4. Test: each
   candidate loads and returns its task's output.
-- [ ] E6.3 `[CV]` exp: accuracy and latency of every variant in one cool
+- [x] E6.3 `[CV]` exp: accuracy and latency of every variant in one cool
   `latency.sh` session; per model, keep the fastest variant that loses at most
   0.01 of its metric. Report the stack's latency at each thread cap.
 - [ ] E6.4 `[CV]` exp: the sustained run on the kept variants.
-- [ ] S1 `[R]` feat(safety): `minifsd.safety`, ROS-free. The robot's path over
-  its stopping distance (v times the perception latency, plus v^2 / 2a, plus a
-  margin), as wide as the robot, projected into the image (M4.1); if too little
-  of it is marked floor, forward speed goes to 0 while turning stays allowed. A
-  frame older than about 0.5 s also stops forward motion. Test: never allows
-  forward motion when the path pixels aren't floor; always allows it on clear
-  floor; turning in place is always allowed; stale perception stops (all
-  properties where they can be).
+- [ ] S1 `[R]` feat(safety): `minifsd.safety`, ROS-free, a floor memory (ADR
+  0010; the camera can't see the floor nearer than 1.07 m, where the robot
+  stops). A grid in the odometry frame, about 3 x 3 m in 5 cm cells around the
+  robot, keeps each cell's last sighting (floor, not floor, or never seen; the
+  newest wins); each frame marks the cells in view with `ground.floor_points`
+  and the robot's pose. At start the cells within 1 m are floor (the generator
+  keeps the spawn clear), or the robot could never move. Forward motion is
+  allowed only when every cell of the stopping path (v times the perception
+  latency, plus v^2 / 2a with MPPI's 3 m/s^2, plus a 0.1 m margin, as wide as
+  the robot) was last seen as floor; sightings don't expire (ADR 0010). A frame
+  older than about 0.5 s also stops forward motion; turning in place is always
+  allowed. Test: never allows forward motion onto a cell whose last sighting
+  isn't floor; always allows it on remembered clear floor; the robot can leave
+  its spawn; turning is always allowed; stale perception stops (all properties
+  where they can be); a floor seen from 2 m back is remembered after driving 1 m
+  towards it.
 - [ ] S2 `[R]` feat(safety): `safety_monitor` node between Nav2 and the sim,
   with Nav2's cmd_vel remapped through it; logs and counts stops. Test: ROS
   smoke test, a blocked view stops a forward command and a clear one passes.
@@ -1284,3 +1292,22 @@ Add a row at the end of each session.
   parser are out. All of it, with costs, in [Later](#later). The real photos are
   not taken yet, so stair photos are added to the shot list for S5. M4.3 ticked:
   it was done in M4 but never checked off.
+- **2026-11-29** S1 redesigned before any code (ADR 0010): the level camera, 0.5
+  m up with a 50 degree vertical view, first sees the floor 1.07 m ahead, and
+  the stopping path at 0.5 m/s is about 0.2 to 0.4 m ahead, so the planned check
+  of the path's pixels would always look at nothing. The monitor now keeps a
+  short floor memory and lets the robot drive only onto floor it has seen.
+  Rejected: checking the band past the blind strip, and tilting the camera (M4.8
+  would need a rerun).
+- **2026-11-29** E6.3: one cool `latency.sh e6` session, 27 runs (each variant
+  at 1, 2 and 4 threads, full nyuv2-val and v10 val), and `minifsd.eval.edge`
+  for the pick and the stack. INT8 fails the 0.01 rule for the floor model (IoU
+  0.516 to 0.489) and YOLO (mAP50 0.933 to 0.912), and only the depth student
+  keeps its score. CoreML loses nothing on all three and wins: floor 100 ms
+  against 222 ms for FP32 at 2 threads, YOLO 9 against 21, depth 17 against 19.
+  Stack 126 ms at 1 and 2 threads, 119 at 4 (ONNX depth at 13 ms); the 50 ms
+  budget is missed at every cap, and the floor model is 100 ms of it. CoreML's
+  time is flat across caps, since it runs on the GPU or Neural Engine, so the
+  thread caps (ADR 0009) bound only the CPU variants; the report says so. Peak
+  memory for the depth runs (1.8 GB) is mostly the NYUv2 file, not the model.
+  Four rows logged `-dirty`: docs were edited during the session, no code.
