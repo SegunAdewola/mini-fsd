@@ -59,6 +59,13 @@ VAL_IMAGES = 200
 MODELS = pathlib.Path("data/models")
 # E1a's ONNX export (ADR 0008), copied from the run's weights/ on Drive.
 YOLO_ONNX = pathlib.Path("data/models/detect-yolo26n/best.onnx")
+# E6: the picked models as ONNX files in MODELS (onnx_export), FP32 and the
+# INT8 versions of E6.1. YOLO's INT8 file sits next to its FP32 one.
+FLOOR_ONNX = "floor-dinov2-s-v10.onnx"
+FLOOR_INT8 = "floor-dinov2-s-v10-int8.onnx"
+DEPTH_ONNX = "depth-student.onnx"
+DEPTH_INT8 = "depth-student-int8.onnx"
+YOLO_INT8 = YOLO_ONNX.with_name("best-int8.onnx")
 # E1b's ONNX export, copied from the run folder on Drive.
 RFDETR_ONNX = pathlib.Path("data/models/detect-rfdetr-nano/rfdetr-nano.onnx")
 # E3a: DA3-Small's depth maps, made on Colab (minifsd.train.da3_predict).
@@ -360,15 +367,46 @@ def _floor_dino(
     return Candidate(name, "floor", model.predict)
 
 
+def _check_onnx(name: str, device: str, input_size: int | None) -> None:
+    # --device picks torch's device. An ONNX variant's provider is in its
+    # name, so the report's tables, keyed by name, keep the variants apart.
+    if device != "cpu" or input_size is not None:
+        raise ValueError(
+            f"{name} runs at its export size with device cpu; "
+            "CoreML has its own candidate name"
+        )
+
+
 def _detect_yolo(
-    device: str, threads: int, input_size: int | None
+    device: str,
+    threads: int,
+    input_size: int | None,
+    name: str = "detect-yolo26n",
+    path: pathlib.Path | None = None,
+    coreml: bool = False,
 ) -> Candidate:
     from minifsd.perception import detect_onnx
 
-    if device != "cpu" or input_size is not None:
-        raise ValueError("detect-yolo26n runs on the CPU at its export size")
-    model = detect_onnx.OnnxDetector(YOLO_ONNX, threads)
-    return Candidate("detect-yolo26n", "detect", model.predict)
+    _check_onnx(name, device, input_size)
+    model = detect_onnx.OnnxDetector(path or YOLO_ONNX, threads, coreml=coreml)
+    return Candidate(name, "detect", model.predict)
+
+
+def _onnx_variant(
+    device: str,
+    threads: int,
+    input_size: int | None,
+    name: str,
+    task: Task,
+    file: str,
+    coreml: bool,
+) -> Candidate:
+    from minifsd.perception import onnx_models
+
+    _check_onnx(name, device, input_size)
+    kind = onnx_models.OnnxFloor if task == "floor" else onnx_models.OnnxDepth
+    model = kind(MODELS / file, threads, coreml)
+    return Candidate(name, task, model.predict)
 
 
 def _detect_rfdetr(
@@ -431,6 +469,12 @@ def _depth_student(
     return Candidate("depth-student", "depth", model.predict)
 
 
+# E6: (candidate base name, task, FP32 file, INT8 file) in MODELS.
+ONNX_MODELS: tuple[tuple[str, Task, str, str], ...] = (
+    ("floor-dinov2-s-v10", "floor", FLOOR_ONNX, FLOOR_INT8),
+    ("depth-student", "depth", DEPTH_ONNX, DEPTH_INT8),
+)
+
 # Name -> factory. Factories import their libraries, so the harness loads
 # only the one being tested. M3 adds the trained models here.
 # Factories take (device, threads, input_size); input_size is the model's
@@ -467,6 +511,25 @@ CANDIDATES: dict[str, Callable[[str, int, int | None], Candidate]] = {
         name="hydra-all",
         heads=("floor", "depth", "detect"),
         task="floor",
+    ),
+    # E6.2: each picked model as ONNX FP32 and INT8 on the CPU, and FP32
+    # through CoreML (it has no integer products, and computes in FP16).
+    **{
+        f"{base}-{variant}": functools.partial(
+            _onnx_variant,
+            name=f"{base}-{variant}",
+            task=task,
+            file=int8 if variant == "int8" else fp32,
+            coreml=variant == "coreml",
+        )
+        for base, task, fp32, int8 in ONNX_MODELS
+        for variant in ("onnx", "int8", "coreml")
+    },
+    "detect-yolo26n-int8": functools.partial(
+        _detect_yolo, name="detect-yolo26n-int8", path=YOLO_INT8
+    ),
+    "detect-yolo26n-coreml": functools.partial(
+        _detect_yolo, name="detect-yolo26n-coreml", coreml=True
     ),
 }
 

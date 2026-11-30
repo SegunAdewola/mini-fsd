@@ -124,3 +124,24 @@ def test_an_int8_depth_model_stays_close_to_fp32(
     a = onnx_models.OnnxDepth(fp32, threads=1).predict(rgb)
     b = onnx_models.OnnxDepth(int8, threads=1).predict(rgb)
     assert _agree(a, b) > 0.98
+
+
+@needs_export
+def test_a_coreml_session_puts_coreml_first_and_stays_near_the_cpu(
+    tmp_path: pathlib.Path,
+) -> None:
+    import onnxruntime
+
+    if "CoreMLExecutionProvider" not in onnxruntime.get_available_providers():
+        pytest.skip("CoreML runs on macOS only")
+    torch.manual_seed(0)
+    train_dino.build_model(None).eval().save(tmp_path / "floor")
+    path = onnx_export.export_floor(tmp_path / "floor", tmp_path / "f.onnx")
+    providers = onnx_models.session(path, 1, coreml=True).get_providers()
+    # The CPU stays behind it for any op CoreML can't run.
+    assert providers == ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+    cpu = onnx_models.OnnxFloor(path, threads=1)
+    coreml = onnx_models.OnnxFloor(path, threads=1, coreml=True)
+    rgb = _photo(0)
+    # CoreML may compute in FP16 (logits 0.05 off on the real model, M4.4).
+    assert _agree(cpu.logits(rgb), coreml.logits(rgb)) > 0.99
