@@ -58,14 +58,15 @@ def _perfect_depth(rgb: np.ndarray) -> np.ndarray:
 
 def test_scores_a_perfect_floor_candidate() -> None:
     c = harness.Candidate("fake-floor", "floor", _perfect_floor)
+    start = time.perf_counter()
     r = harness.evaluate(c, SAMPLES, dataset="fake", threads=2)
+    run_ms = (time.perf_counter() - start) * 1000
     assert r.n_images == len(SAMPLES)
     assert r.metrics["iou"] == pytest.approx(1.0)
     # A sleep never returns early, so SLEEP is a hard floor. The ceiling
-    # only has to tell one image from the whole run (which would be
-    # len(SAMPLES) x SLEEP); a tighter one failed on busy shared CI Macs,
-    # where a 20 ms sleep took 51 ms.
-    assert SLEEP * 1000 <= r.p50_ms < SLEEP * 1000 * len(SAMPLES)
+    # only has to tell one image from the whole run, so it is measured, not
+    # assumed: on busy shared CI Macs a 20 ms sleep took 51, then 130 ms.
+    assert SLEEP * 1000 <= r.p50_ms < run_ms / 2
     assert r.p95_ms >= r.p50_ms
     assert r.peak_rss_mb > 0
     assert (r.candidate, r.task, r.dataset, r.threads) == (
