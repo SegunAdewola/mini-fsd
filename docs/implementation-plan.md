@@ -601,6 +601,20 @@ against the settled value.
 - [x] E6.3 `[CV]` exp: accuracy and latency of every variant in one cool
   `latency.sh` session; per model, keep the fastest variant that loses at most
   0.01 of its metric. Report the stack's latency at each thread cap.
+- [ ] E6.5 `[CV]` feat(perception): the floor model at smaller inputs (decided
+  2026-11-29, after E6.3 left it at 100 of the stack's 126 ms). The head reads
+  each patch on its own, so it runs on any patch grid without retraining: export
+  at 196 x 266, 168 x 224 and 126 x 168 (266, 192 and 108 patches against 391),
+  as CoreML candidates `floor-dinov2-s-v10-coreml@196` and so on, timed and
+  scored in one cool session. Keep the smallest within 0.01 IoU; if none is,
+  retrain the head at the most promising size on Colab (backbone frozen, about
+  an hour). Test: the export has the asked size and its mask comes back at the
+  photo's size; a size that isn't a multiple of 14 is refused.
+- [ ] E6.6 `[R]` feat(perception): the three models at the same time, so the
+  stack takes about as long as its slowest model instead of the sum. Threads in
+  `Pipeline`; depth on the CPU if two CoreML models slow each other down. Test:
+  the same outputs as one after another; with fake models that sleep, the time
+  is near the longest sleep, not the sum.
 - [ ] E6.4 `[CV]` exp: the sustained run on the kept variants.
 - [ ] S1 `[R]` feat(safety): `minifsd.safety`, ROS-free, a floor memory (ADR
   0010; the camera can't see the floor nearer than 1.07 m, where the robot
@@ -1311,3 +1325,6 @@ Add a row at the end of each session.
   thread caps (ADR 0009) bound only the CPU variants; the report says so. Peak
   memory for the depth runs (1.8 GB) is mostly the NYUv2 file, not the model.
   Four rows logged `-dirty`: docs were edited during the session, no code.
+- **2026-11-29** E6.5 and E6.6 added before E6.4, so the sustained run times the
+  final stack: a smaller floor input, then the models run in parallel. Without
+  them the stack stays at 126 ms, and the report gives that.

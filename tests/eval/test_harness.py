@@ -547,3 +547,26 @@ def test_onnx_variants_take_their_device_from_the_name() -> None:
     # --device is torch's; a CoreML run is its own candidate.
     with pytest.raises(ValueError, match="cpu"):
         harness.make_candidate("depth-student-onnx", device="mps", threads=1)
+
+
+def test_a_floor_variant_runs_at_a_smaller_input_from_its_own_export(
+    onnx_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # E6.5: "@168" in the name, as for the torch models' input_size.
+    from minifsd.perception import onnx_export
+
+    sized = onnx_dir / harness.sized(harness.FLOOR_ONNX, 168)
+    assert sized.name == "floor-dinov2-s-v10@168.onnx"
+    onnx_export.export_floor(onnx_dir / "floor", sized, size=(168, 224))
+    monkeypatch.setattr(harness, "MODELS", onnx_dir)
+    c = harness.make_candidate(
+        "floor-dinov2-s-v10-coreml", device="cpu", threads=2, input_size=168
+    )
+    assert c.name == "floor-dinov2-s-v10-coreml@168"
+    assert c.predict(np.zeros((240, 320, 3), np.uint8)).shape == (240, 320)
+
+
+def test_depth_and_box_variants_have_one_input_size() -> None:
+    for name in ("depth-student-onnx", "detect-yolo26n-coreml"):
+        with pytest.raises(ValueError, match="export size"):
+            harness.make_candidate(name, "cpu", threads=1, input_size=168)

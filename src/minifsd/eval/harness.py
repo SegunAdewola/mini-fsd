@@ -392,6 +392,16 @@ def _detect_yolo(
     return Candidate(name, "detect", model.predict)
 
 
+def sized(file: str, input_size: int) -> str:
+    """The file of a floor model exported at a smaller input (E6.5).
+
+    floor-dinov2-s-v10.onnx at a 168 px short side is
+    floor-dinov2-s-v10@168.onnx, made with onnx_export's --size.
+    """
+    stem = file.removesuffix(".onnx")
+    return f"{stem}@{input_size}.onnx"
+
+
 def _onnx_variant(
     device: str,
     threads: int,
@@ -403,7 +413,11 @@ def _onnx_variant(
 ) -> Candidate:
     from minifsd.perception import onnx_models
 
-    _check_onnx(name, device, input_size)
+    # Only the floor model has sized exports; the graph holds the size, and
+    # OnnxFloor reads it from there.
+    _check_onnx(name, device, input_size if task != "floor" else None)
+    if input_size is not None:
+        file, name = sized(file, input_size), f"{name}@{input_size}"
     kind = onnx_models.OnnxFloor if task == "floor" else onnx_models.OnnxDepth
     model = kind(MODELS / file, threads, coreml)
     return Candidate(name, task, model.predict)
