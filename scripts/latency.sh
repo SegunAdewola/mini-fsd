@@ -11,7 +11,8 @@
 # Usage, from the repo root, plugged in, with other apps closed:
 #   bash scripts/latency.sh          the report's candidates, 2 threads
 #   bash scripts/latency.sh e6       E6.3: each ONNX variant at 1, 2, 4 threads
-# About 30 and 75 minutes. COOL_SECONDS and MAX_LOAD override the defaults.
+#   bash scripts/latency.sh e6-size  E6.5: the CoreML floor model at each size
+# About 30, 75 and 10 minutes. COOL_SECONDS and MAX_LOAD override the defaults.
 
 set -euo pipefail
 
@@ -56,7 +57,13 @@ detect-yolo26n-coreml ${SIM}
 "
 readonly E6_THREADS="1 2 4"
 
-# Prints one "candidate dataset threads" line per run in the named set.
+# E6.5: the CoreML floor model at full size and at each smaller input (the
+# input's short side). CoreML's time doesn't change with the thread cap
+# (E6.3), so 2 threads only.
+readonly E6_SIZES="full 196 168 126"
+
+# Prints one "candidate dataset threads [size]" line per run in the named
+# set.
 runs_for() {
   local candidate dataset threads
   case "$1" in
@@ -74,8 +81,14 @@ runs_for() {
         done <<<"${E6_RUNS}"
       done
       ;;
+    e6-size)
+      local size
+      for size in ${E6_SIZES}; do
+        echo "floor-dinov2-s-v10-coreml ${NYU} 2 ${size/full/}"
+      done
+      ;;
     *)
-      echo "unknown set '$1': use report or e6" >&2
+      echo "unknown set '$1': use report, e6 or e6-size" >&2
       return 1
       ;;
   esac
@@ -110,12 +123,17 @@ main() {
   local plan
   plan="$(runs_for "${1:-report}")"
   local candidate dataset threads
-  while read -r candidate dataset threads; do
-    echo "== ${candidate} on ${dataset}, ${threads} threads"
+  local size
+  while read -r candidate dataset threads size; do
+    echo "== ${candidate} on ${dataset}, ${threads} threads ${size}"
     wait_until_quiet
+    # macOS bash 3.2 treats an empty array as unset under set -u, hence
+    # the guarded expansion.
+    local sized=()
+    [[ -n "${size}" ]] && sized=(--input-size "${size}")
     pixi run -e cv python -m minifsd.eval.harness \
       --candidate "${candidate}" --dataset "${dataset}" \
-      --threads "${threads}" --out "${OUT}"
+      --threads "${threads}" --out "${OUT}" ${sized[@]+"${sized[@]}"}
   done <<<"${plan}"
   echo "done; lines in the log now:"
   wc -l "${OUT}"

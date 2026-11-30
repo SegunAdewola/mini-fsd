@@ -52,10 +52,29 @@ def _export(
     return out
 
 
-def export_floor(folder: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
-    """Writes a DinoFloor folder (floor_dino.DinoFloor.save) as ONNX."""
+def export_floor(
+    folder: pathlib.Path,
+    out: pathlib.Path,
+    size: tuple[int, int] = (floor_dino.INPUT_HEIGHT, floor_dino.INPUT_WIDTH),
+) -> pathlib.Path:
+    """Writes a DinoFloor folder (floor_dino.DinoFloor.save) as ONNX.
+
+    Args:
+        folder: The saved model.
+        out: The .onnx file to write.
+        size: Input (height, width), multiples of the 14 px patch. Smaller
+            means fewer patches and less time (E6.5); DINOv2 stretches its
+            position embeddings to the grid, and the head reads each patch
+            on its own, so no retraining is needed to run.
+
+    Raises:
+        ValueError: For a size that isn't a multiple of 14.
+    """
+    height, width = size
+    if height % floor_dino.PATCH or width % floor_dino.PATCH:
+        raise ValueError(f"size {size} isn't a multiple of {floor_dino.PATCH}")
     model = floor_dino.DinoFloor.load(folder)
-    return _export(model, floor_dino.INPUT_HEIGHT, floor_dino.INPUT_WIDTH, out)
+    return _export(model, height, width, out)
 
 
 def export_depth(folder: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
@@ -107,9 +126,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("kind", choices=["floor", "depth", "int8"])
     parser.add_argument("source", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
+    parser.add_argument(
+        "--size",
+        help="floor only: input HEIGHTxWIDTH, multiples of 14, e.g. 168x224",
+    )
     args = parser.parse_args(argv)
-    export = {"floor": export_floor, "depth": export_depth, "int8": quantize}
-    print(f"wrote {export[args.kind](args.source, args.out)}")
+    if args.size:
+        if args.kind != "floor":
+            parser.error("--size is for the floor model only")
+        height, width = (int(n) for n in args.size.split("x"))
+        written = export_floor(args.source, args.out, (height, width))
+    else:
+        export = {
+            "floor": export_floor,
+            "depth": export_depth,
+            "int8": quantize,
+        }
+        written = export[args.kind](args.source, args.out)
+    print(f"wrote {written}")
 
 
 if __name__ == "__main__":

@@ -145,3 +145,28 @@ def test_a_coreml_session_puts_coreml_first_and_stays_near_the_cpu(
     rgb = _photo(0)
     # CoreML may compute in FP16 (logits 0.05 off on the real model, M4.4).
     assert _agree(cpu.logits(rgb), coreml.logits(rgb)) > 0.99
+
+
+@needs_export
+def test_the_floor_model_exports_at_a_smaller_input(
+    tmp_path: pathlib.Path,
+) -> None:
+    # E6.5: fewer patches, less time; the head reads each patch on its own.
+    torch.manual_seed(0)
+    train_dino.build_model(None).eval().save(tmp_path / "floor")
+    path = onnx_export.export_floor(
+        tmp_path / "floor", tmp_path / "f.onnx", size=(168, 224)
+    )
+    runtime = onnx_models.OnnxFloor(path, threads=1)
+    assert runtime.logits(_photo(0)).shape == (2, 12, 16)
+    assert runtime.predict(_photo(0)).shape == (240, 320)
+
+
+@needs_export
+def test_a_floor_size_off_the_patch_grid_is_refused(
+    tmp_path: pathlib.Path,
+) -> None:
+    with pytest.raises(ValueError, match="14"):
+        onnx_export.export_floor(
+            tmp_path / "floor", tmp_path / "f.onnx", size=(170, 224)
+        )
