@@ -295,22 +295,53 @@ def test_the_yolo_candidate_runs_the_exported_model_under_the_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # E1a: the ONNX export, run by ONNX Runtime with the harness's threads.
+
+    opened = _fake_detector(monkeypatch)
+    c = harness.make_candidate("detect-yolo26n", device="cpu", threads=2)
+    assert (c.name, c.task) == ("detect-yolo26n", "detect")
+    assert opened == [(harness.YOLO_ONNX, 2, False)]
+    assert c.predict(np.zeros((240, 320, 3), np.uint8)) == []
+
+
+def _fake_detector(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[pathlib.Path, int, bool]]:
+    """Swaps OnnxDetector for a fake; returns what each one opened."""
     from minifsd.perception import detect_onnx
 
-    opened: list[tuple[pathlib.Path, int]] = []
+    opened: list[tuple[pathlib.Path, int, bool]] = []
 
     class Fake:
-        def __init__(self, path: pathlib.Path, threads: int) -> None:
-            opened.append((path, threads))
+        def __init__(
+            self, path: pathlib.Path, threads: int, coreml: bool = False
+        ) -> None:
+            opened.append((path, threads, coreml))
 
         def predict(self, rgb: np.ndarray) -> list[object]:
             return []
 
     monkeypatch.setattr(detect_onnx, "OnnxDetector", Fake)
-    c = harness.make_candidate("detect-yolo26n", device="cpu", threads=2)
-    assert (c.name, c.task) == ("detect-yolo26n", "detect")
-    assert opened == [(harness.YOLO_ONNX, 2)]
-    assert c.predict(np.zeros((240, 320, 3), np.uint8)) == []
+    return opened
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "coreml"),
+    [
+        ("detect-yolo26n-int8", harness.YOLO_INT8, False),
+        ("detect-yolo26n-coreml", harness.YOLO_ONNX, True),
+    ],
+)
+def test_the_yolo_variants_open_their_file_on_their_provider(
+    name: str,
+    path: pathlib.Path,
+    coreml: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # E6.2: CoreML runs the FP32 file (it has no integer products, E6.1).
+    opened = _fake_detector(monkeypatch)
+    c = harness.make_candidate(name, device="cpu", threads=2)
+    assert (c.name, c.task) == (name, "detect")
+    assert opened == [(path, 2, coreml)]
 
 
 @pytest.mark.parametrize(
@@ -462,3 +493,56 @@ def test_the_depth_student_candidate_loads_its_folder(
     c = harness.make_candidate("depth-student", device="cpu", threads=1)
     assert (c.name, c.task, c.timed) == ("depth-student", "depth", True)
     assert c.predict(np.zeros((240, 320, 3), np.uint8)).shape == (240, 320)
+
+
+@pytest.fixture(scope="module")
+def onnx_dir(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
+    """Tiny random floor and depth models, exported as M4.4 and E6.1 do."""
+    for name in ("torch", "transformers", "onnx", "onnxscript", "onnxruntime"):
+        pytest.importorskip(name)
+    import torch
+
+    from minifsd.perception import onnx_export
+    from minifsd.train import depth_student, dino
+
+    out = tmp_path_factory.mktemp("models")
+    torch.manual_seed(0)
+    dino.build_model(None).eval().save(out / "floor")
+    depth_student.build_model(None).save_pretrained(out / "depth")
+    floor = onnx_export.export_floor(out / "floor", out / harness.FLOOR_ONNX)
+    depth = onnx_export.export_depth(out / "depth", out / harness.DEPTH_ONNX)
+    onnx_export.quantize(floor, out / harness.FLOOR_INT8)
+    onnx_export.quantize(depth, out / harness.DEPTH_INT8)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("name", "task"),
+    [
+        ("floor-dinov2-s-v10-onnx", "floor"),
+        ("floor-dinov2-s-v10-int8", "floor"),
+        ("floor-dinov2-s-v10-coreml", "floor"),
+        ("depth-student-onnx", "depth"),
+        ("depth-student-int8", "depth"),
+        ("depth-student-coreml", "depth"),
+    ],
+)
+def test_each_onnx_variant_loads_and_answers_its_task(
+    name: str,
+    task: str,
+    onnx_dir: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # E6.2: one candidate per variant, so the report's tables keep them apart.
+    monkeypatch.setattr(harness, "MODELS", onnx_dir)
+    c = harness.make_candidate(name, device="cpu", threads=2)
+    assert (c.name, c.task, c.timed) == (name, task, True)
+    out = c.predict(np.zeros((240, 320, 3), np.uint8))
+    assert out.shape == (240, 320)
+    assert out.dtype == (np.bool_ if task == "floor" else np.float32)
+
+
+def test_onnx_variants_take_their_device_from_the_name() -> None:
+    # --device is torch's; a CoreML run is its own candidate.
+    with pytest.raises(ValueError, match="cpu"):
+        harness.make_candidate("depth-student-onnx", device="mps", threads=1)

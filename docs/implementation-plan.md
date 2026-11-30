@@ -588,7 +588,7 @@ against the settled value.
   (no new dependency). Test: on a tiny exported model the INT8 file loads and
   its output stays close to FP32's; on the real models, INT8 floor masks agree
   with FP32 on at least 98% of nyuv2-val pixels.
-- [ ] E6.2 `[CV]` feat(eval): harness candidates for each variant, FP32 and INT8
+- [x] E6.2 `[CV]` feat(eval): harness candidates for each variant, FP32 and INT8
   on the CPU and through CoreML (FP16 only means something there: ONNX Runtime's
   ARM CPU kernels don't speed it up), and thread caps of 1, 2 and 4. Test: each
   candidate loads and returns its task's output.
@@ -1219,3 +1219,15 @@ Add a row at the end of each session.
   of, and does little for small convolutional nets. The stack falls from about
   255 to about 143 ms, still near three times the budget; torch with Apple
   Accelerate ran the floor model in 72 ms, so CoreML (E6.2) is the next chance.
+- **2026-11-27** E6.2: eight harness candidates, one per variant:
+  `floor-dinov2-s-v10-` and `depth-student-` with `onnx`, `int8` and `coreml`,
+  and `detect-yolo26n-int8` and `-coreml`. The variant is in the name, not in
+  `--device`, because the report keys its tables by candidate and dataset.
+  CoreML runs the FP32 file, since it has no integer products; ONNX Runtime
+  hands CoreML what it can run and keeps the rest on the CPU. Thread caps were
+  already `--threads`. `OnnxDetector` now opens its session through
+  `onnx_models.session`. Smoke run (20 nyuv2-val or 50 v10 val images, 2
+  threads, not a cool session): floor 235 ms FP32, 115 INT8 (IoU 0.322 to 0.308
+  on these 20), 106 CoreML with the same IoU; depth 19, 18 and 18 ms; YOLO 24,
+  21 and 9 ms, but INT8 loses 0.024 mAP50 against CoreML's 0. CoreML looks like
+  the better route for all three; E6.3 decides on the full sets.

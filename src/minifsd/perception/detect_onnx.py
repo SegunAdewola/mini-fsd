@@ -24,8 +24,8 @@ per-class logits. Each class has its own sigmoid, so one query can be two
 classes; the top query and class pairs are kept. Class c is
 CATEGORIES[c] (RF-DETR numbers classes by their place in the train file).
 
-onnxruntime is imported inside OnnxDetector, so the rest of this module
-loads in the core env.
+onnxruntime is imported inside onnx_models.session, so this module loads in
+the core env.
 """
 
 import dataclasses
@@ -36,6 +36,7 @@ import numpy as np
 
 from minifsd.data import boxes
 from minifsd.eval import detection
+from minifsd.perception import onnx_models
 
 PAD_VALUE = 114  # Ultralytics' letterbox grey
 IMAGENET_MEAN = (0.485, 0.456, 0.406)  # RF-DETR's input normalisation
@@ -254,8 +255,9 @@ class OnnxDetector:
         threads: int,
         kind: str = "yolo",
         size: int | None = None,
+        coreml: bool = False,
     ) -> None:
-        """Opens the model on the CPU.
+        """Opens the model, on the CPU unless coreml.
 
         Args:
             path: The .onnx file.
@@ -263,20 +265,14 @@ class OnnxDetector:
             kind: "yolo" (either YOLO export layout) or "detr" (RF-DETR);
                 see the module docstring.
             size: Input side in pixels; read from the model if None.
+            coreml: Run through CoreML (see onnx_models.session).
 
         Raises:
             ValueError: For an unknown kind.
         """
-        import onnxruntime
-
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = threads
-        options.inter_op_num_threads = 1
-        self._session = onnxruntime.InferenceSession(
-            str(path), options, providers=["CPUExecutionProvider"]
-        )
+        self._session = onnx_models.session(path, threads, coreml)
         model_input = self._session.get_inputs()[0]
         self._input = model_input.name
         self._outputs = [o.name for o in self._session.get_outputs()]
