@@ -164,9 +164,17 @@ Per floor, roughly:
 | Things on the floor: chairs, bins, bags, boxes               | 5     | Obstacle dodging                                |
 | Hard cases: shiny floor, carpet, bright windows, dim corners | 4     | Honest coverage                                 |
 | People walking or standing, from behind, side-on or far off  | 12    | Person detection (moving obstacles)             |
+| Floors 15 and 14 only: the stairs between them, see below    | 6     | Drops: stairs must not look like floor          |
 
 Move about 6 ft (2 m) between shots, or turn to face a new direction. Spread the
 photos over the whole floor, not just near the elevators.
+
+Stairs: from the top of the stairs between floors 15 and 14, at both heights.
+Two from about 10 ft back, two from about 3 ft back, and two looking down from
+beside the top step while holding the rail. Stand on the landing, never on a
+step, and only when nobody is using the stairs. On floor 14, take them from the
+bottom too, looking up. These test whether the floor model calls the stairs
+floor, which would drive a robot over the edge.
 
 ## People
 
