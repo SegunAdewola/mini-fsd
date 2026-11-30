@@ -17,6 +17,7 @@ The build order. Follow it top to bottom. Each numbered step is one commit.
 - [M4 Model perception in the loop, E4 and E5](#m4-model-perception-in-the-loop-e4-and-e5)
 - [M5 Edge and safety](#m5-edge-and-safety)
 - [M6 Report and demo](#m6-report-and-demo)
+- [Later](#later)
 - [Open follow-ups](#open-follow-ups)
 - [Hours log](#hours-log)
 - [Decisions and changes log](#decisions-and-changes-log)
@@ -49,7 +50,7 @@ The build order. Follow it top to bottom. Each numbered step is one commit.
 | M2 Data engine and real data    | 10k randomized sim frames, real val/test photos, calibration | Nov 28                            |
 | M3 Model comparison E1 to E3    | Detection, floor segmentation, depth picked on real val      | Dec 2                             |
 | M4 Model perception in the loop | Chosen model feeds the Nav2 costmap; E4 and E5               | Dec 5                             |
-| M5 Edge and safety              | E6 ONNX/INT8 latency table, speed sweep, safety monitor      | Dec 7                             |
+| M5 Edge and safety              | E6 latency table, safety monitor, drops, fault injection     | Dec 7                             |
 | M6 Report and demo              | IEEE report and code (Dec 8), demo script (Dec 15)           | Dec 8 / Dec 15                    |
 
 M1 runs two tracks side by side. The CV track (V steps) needs no ROS, so it
@@ -528,7 +529,7 @@ scale and shift on the pixels the floor model marks.
   global sim fit as the fallback when too little floor is in view. Test: a
   synthetic room whose disparity is any positive scale and shift of the truth
   comes back within 1% (property); too few floor pixels uses the fallback.
-- [ ] M4.3 `[R]` build: `onnx` and `onnxscript` in `cv` (export only) and
+- [x] M4.3 `[R]` build: `onnx` and `onnxscript` in `cv` (export only) and
   `onnxruntime` in the ROS env (the same 1.32 conda-forge build as `cv`). Test:
   both envs solve; `import onnxruntime` works in the ROS env.
 - [x] M4.4 `[CV]` feat(perception): ONNX export of the DINOv2 floor model and
@@ -576,6 +577,11 @@ is a stretch, only if S3 is done by about Dec 3; sign reading (OCR) and fault
 injection are cut, since goals come from the map and S1's staleness check covers
 the main fault.
 
+Revised 2026-11-29: negative obstacles (S4, S5) and fault injection (F1, F2) are
+back in, and both are musts now. Each one builds on the safety monitor, so they
+come after S3. The speed sweep stays cut. Everything else that was cut or asked
+about is in [Later](#later), with its cost.
+
 E6 also gets a sustained run. The comparison tables time each candidate on a
 cool, idle M1 (`scripts/latency.sh`), so the order of runs can't decide the
 ranking. The robot runs hot: the picked stack (floor, boxes, depth) runs for 10
@@ -609,11 +615,51 @@ against the settled value.
   smoke test, a blocked view stops a forward command and a clear one passes.
 - [ ] S3 `[R]` exp: M4.8's model condition again with the monitor; success,
   collisions and stops against M4.8.
+- [ ] S4 `[R]` feat(world): drops. Openings in the floor, like the stairwell
+  between floors 15 and 14, placed by the generator and left off Nav2's map (as
+  clutter is), so only the camera can find them. The floor plane becomes slabs
+  around each opening. Test: an opening never covers the spawn, a doorway or the
+  only way into a room (property); the robot driven over the edge drops below
+  the floor and the sim reports it as a fall; S1 stops forward motion before the
+  edge at any approach angle and speed it allows (property).
+- [ ] S5 `[R]` exp: missions whose route passes a drop, with and without the
+  monitor; falls, success and stops. On the real stair photos (protocol), the
+  share of stair pixels the floor model calls floor, which is the real-world
+  version of the same failure.
+- [ ] F1 `[R]` feat(perception): fault injection. `minifsd.faults`, ROS-free:
+  camera blackout, frames delayed by a set time, a wrong depth scale, and frames
+  dropped at a set rate, each switched on at a set time in a mission.
+  `perception_node` takes `fault:=` and its settings. Test: no fault changes
+  nothing (property); each fault changes only what it names, and only after its
+  start time.
+- [ ] F2 `[R]` exp: each fault with and without the monitor, model perception, 3
+  seeds x 4 rooms per cell to fit the machine time; success, collisions, falls
+  and stops. The report's question: which faults does the monitor catch, and
+  which get through.
 
 ## M6 Report and demo
 
 IEEE report and code on Dec 8. Dec 15 demo script (ONNX Runtime CPU, weights
 bundled, offline), rehearsal on held-out photos.
+
+## Later
+
+Asked about on 2026-11-29 and not in the plan before the report (Dec 8). Kept
+here with the cost and the reasoning, so any of them can be picked up later.
+
+| Item                               | Cost    | Decision and reasoning                                                                                                                                                                                                                                                            |
+| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fleet of 3 to 5 robots             | 3+ days | Wanted, after the course. Three Nav2 stacks and MuJoCo won't fit in 8 GB, so it needs either a bigger machine or a ROS-free version: a 2D sim on the occupancy grid, tasks assigned by linear-programming assignment, and hallway deconfliction so robots don't block each other. |
+| Sign reading (OCR)                 | 1 day   | Maybe, in the demo week (Dec 9 to 15). The design's demo promises to read clear room-number signs; it needs an off-the-shelf OCR dependency, asked for first.                                                                                                                     |
+| Speed vs latency sweep             | 1 day   | Cut. Fault injection uses the same machine hours and says more about the monitor.                                                                                                                                                                                                 |
+| C++ Nav2 plugin                    | 2+ days | No. C++ and ament_cmake on RoboStack for something the Python node already does.                                                                                                                                                                                                  |
+| ROS launch tests in CI             | 1 day   | No. Every CI run would install the full ROS env, and launch tests are flaky. A local launch smoke test gives most of the value.                                                                                                                                                   |
+| AWS Graviton timing and S3 storage | 1/2 day | No. It tests the same system in another environment; ADR 0009's thread caps carry the edge story. Real photos with people in them shouldn't go to the cloud anyway.                                                                                                               |
+| LLM instruction parser             | 1/2 day | No. A demo feature for its own sake, and it would need the network in an offline demo.                                                                                                                                                                                            |
+| Stereo depth in E3                 | 2 days  | Cut. Added on Nov 10, never planned; the report doesn't claim it.                                                                                                                                                                                                                 |
+| Three cameras, 1 vs 3              | 2+ days | Cut. Same as stereo.                                                                                                                                                                                                                                                              |
+| Rear sensor, recoveries per run    | 1/2 day | Cut. Nav2's default recoveries are used as they are.                                                                                                                                                                                                                              |
+| Campus digital twin                | 2+ days | Stretch after M4, not started. The real photos are the link to the campus.                                                                                                                                                                                                        |
 
 ## Open follow-ups
 
@@ -1231,3 +1277,10 @@ Add a row at the end of each session.
   on these 20), 106 CoreML with the same IoU; depth 19, 18 and 18 ms; YOLO 24,
   21 and 9 ms, but INT8 loses 0.024 mAP50 against CoreML's 0. CoreML looks like
   the better route for all three; E6.3 decides on the full sets.
+- **2026-11-29** Scope, after M4: negative obstacles (S4, S5) and fault
+  injection (F1, F2) back in as musts, after the safety monitor they build on.
+  The speed sweep stays cut. The fleet is wanted after the course; OCR is a
+  maybe for the demo week; the C++ plugin, CI launch tests, AWS and the LLM
+  parser are out. All of it, with costs, in [Later](#later). The real photos are
+  not taken yet, so stair photos are added to the shot list for S5. M4.3 ticked:
+  it was done in M4 but never checked off.
