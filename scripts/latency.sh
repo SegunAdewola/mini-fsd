@@ -9,8 +9,9 @@
 # fixed pause. Accuracy is logged too but the report ignores it here.
 #
 # Usage, from the repo root, plugged in, with other apps closed:
-#   bash scripts/latency.sh
-# Takes about 30 minutes. COOL_SECONDS and MAX_LOAD override the defaults.
+#   bash scripts/latency.sh          the report's candidates, 2 threads
+#   bash scripts/latency.sh e6       E6.3: each ONNX variant at 1, 2, 4 threads
+# About 30 and 75 minutes. COOL_SECONDS and MAX_LOAD override the defaults.
 
 set -euo pipefail
 
@@ -24,7 +25,7 @@ readonly SIM="coco:data/sim/v10/val"
 
 # candidate and dataset, one pair per line. Each table reads latency from
 # one dataset: floor and depth from nyuv2-val, detection from v10 val.
-readonly RUNS="
+readonly REPORT_RUNS="
 floor-classical ${NYU}
 floor-segformer-b0 ${NYU}
 floor-segformer-b0-v10 ${NYU}
@@ -39,6 +40,46 @@ hydra-depth ${NYU}
 hydra-detect ${SIM}
 hydra-all ${NYU}
 "
+
+# E6.3: the picked models as ONNX FP32, INT8 and CoreML (E6.2), each at
+# every thread cap (ADR 0009). Accuracy comes from the same runs.
+readonly E6_RUNS="
+floor-dinov2-s-v10-onnx ${NYU}
+floor-dinov2-s-v10-int8 ${NYU}
+floor-dinov2-s-v10-coreml ${NYU}
+depth-student-onnx ${NYU}
+depth-student-int8 ${NYU}
+depth-student-coreml ${NYU}
+detect-yolo26n ${SIM}
+detect-yolo26n-int8 ${SIM}
+detect-yolo26n-coreml ${SIM}
+"
+readonly E6_THREADS="1 2 4"
+
+# Prints one "candidate dataset threads" line per run in the named set.
+runs_for() {
+  local candidate dataset threads
+  case "$1" in
+    report)
+      while read -r candidate dataset; do
+        [[ -z "${candidate}" ]] && continue
+        echo "${candidate} ${dataset} 2"
+      done <<<"${REPORT_RUNS}"
+      ;;
+    e6)
+      for threads in ${E6_THREADS}; do
+        while read -r candidate dataset; do
+          [[ -z "${candidate}" ]] && continue
+          echo "${candidate} ${dataset} ${threads}"
+        done <<<"${E6_RUNS}"
+      done
+      ;;
+    *)
+      echo "unknown set '$1': use report or e6" >&2
+      return 1
+      ;;
+  esac
+}
 
 # Prints the 1-minute load average.
 load_1m() {
@@ -66,14 +107,16 @@ main() {
     exit 1
   fi
   mkdir -p "$(dirname "${OUT}")"
-  local candidate dataset
-  while read -r candidate dataset; do
-    [[ -z "${candidate}" ]] && continue
-    echo "== ${candidate} on ${dataset}"
+  local plan
+  plan="$(runs_for "${1:-report}")"
+  local candidate dataset threads
+  while read -r candidate dataset threads; do
+    echo "== ${candidate} on ${dataset}, ${threads} threads"
     wait_until_quiet
     pixi run -e cv python -m minifsd.eval.harness \
-      --candidate "${candidate}" --dataset "${dataset}" --out "${OUT}"
-  done <<<"${RUNS}"
+      --candidate "${candidate}" --dataset "${dataset}" \
+      --threads "${threads}" --out "${OUT}"
+  done <<<"${plan}"
   echo "done; lines in the log now:"
   wc -l "${OUT}"
 }
