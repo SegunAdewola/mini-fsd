@@ -683,6 +683,90 @@ farther back along the new, too-long rays, so the box seems to recede as the
 robot approaches. A close-range stop that does not rely on the costmap is
 the obvious remedy (Section~\ref{sec:discussion}).
 
+\subsection{E6: Fitting the Budget}
+\label{sec:e6}
+
+The closed loop ran the picked models in ONNX Runtime on the CPU, the
+runtime a robot without PyTorch would use. There the stack took 262\,ms at
+two threads: 222\,ms for the floor model, 21 for boxes and 19 for depth.
+That is five times the 50\,ms budget. The floor model is also slower in ONNX
+Runtime than in PyTorch, where it takes 80\,ms (Table~\ref{tab:e2}). A ViT is
+mostly large matrix products, and PyTorch on the M1 hands them to Apple's
+Accelerate library, which uses the chip's matrix unit. ONNX Runtime's ARM CPU
+kernels do not.
+
+E6 tries two ways to go faster without retraining. The first is INT8 dynamic
+quantization: ONNX Runtime stores the weights as 8-bit integers and quantizes
+each layer's input on the fly, so no calibration images are needed. The
+second is ONNX Runtime's CoreML provider, which hands the operations CoreML
+supports to the M1's GPU and Neural Engine, in 16-bit floats, and keeps the
+rest on the CPU. Each model runs as FP32 and INT8 on the CPU and as FP32
+through CoreML (CoreML has no integer matrix products), at one, two and four
+threads, all in one session on a cool machine. The rule, fixed before the
+runs: for each model and thread count, take the fastest variant that loses
+at most 0.01 of its metric against FP32.
+
+\begin{table}[t]
+\caption{E6: each picked model as FP32 and INT8 on the CPU and through
+CoreML. Loss against FP32 on the model's own metric (floor IoU on
+nyuv2-val, depth AbsRel with the global fit on nyuv2-val, boxes mAP on v10
+val). p50 latency at 1, 2 and 4 CPU threads, one cool session.}
+\label{tab:e6}
+\centering
+\small
+% From runs/harness/latency.jsonl (scripts/latency.sh e6) via
+% python -m minifsd.eval.edge.
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Model & Variant & Loss & 1 & 2 & 4 \\
+\midrule
+Floor & FP32 & -- & 410 & 222 & 170 \\
+ & INT8 & 0.026 & 207 & 114 & 87 \\
+ & CoreML & 0.000 & 100 & 99 & 96 \\
+\midrule
+Depth & FP32 & -- & 31 & 19 & 13 \\
+ & INT8 & 0.000 & 23 & 18 & 15 \\
+ & CoreML & 0.000 & 17 & 17 & 17 \\
+\midrule
+Boxes & FP32 & -- & 37 & 21 & 19 \\
+ & INT8 & 0.021 & 24 & 18 & 20 \\
+ & CoreML & 0.000 & 9 & 9 & 9 \\
+\midrule
+Stack & picked & & 126 & 126 & 119 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+INT8 halves the floor model's time at every thread count, but it costs
+0.026 IoU on real rooms, more than the rule allows. Boxes lose 0.021 mAP for
+a few milliseconds. Depth keeps its score and gains little. Dynamic
+quantization speeds up matrix products, which is most of a ViT and little of
+a small convolutional network, and this pattern matches that.
+
+CoreML is the fastest variant for all three models and loses nothing
+measurable, so 16-bit floats are enough here. It runs the floor model in
+100\,ms and boxes in 9. Its times hardly move with the thread count, because
+the work runs on the GPU and the Neural Engine, outside the CPU threads the
+budget caps. A Jetson's GPU would play the same part, but the thread caps
+(Section~\ref{sec:harness}) no longer bound these models, and we say so
+rather than count them as two-thread results. CoreML also does not take the
+whole floor graph: it runs 522 of its 534 operations, split into 13 pieces
+with the CPU in between, and each hand-over costs time.
+
+With CoreML for all three, the stack takes 126\,ms at one or two threads and
+119 at four, where the CPU depth model edges ahead. That is two and a half
+times faster than ONNX Runtime on the CPU and still two and a half times over
+the budget. The floor model is 100\,ms of it, so the next steps act on it:
+running it on fewer patches, and running the three models at once instead of
+one after another.
+
+% E6.5: the floor model at 196 x 266, 168 x 224 and 126 x 168 (266, 192 and
+% 108 patches against 391), CoreML, IoU against time; which size is kept.
+% E6.6: the three models in parallel; the stack against the slowest model.
+% E6.4: the kept stack for 10 minutes hot, and inside the closed loop with
+% the simulator, Nav2 and RViz on the same machine; cool, hot and loaded
+% p50 and p95 side by side, and the budget checked against the loaded one.
+
 \subsection{Real Photos}
 \label{sec:real}
 % Floor 15 for model choice, floors 14 and 2 used once for final numbers
