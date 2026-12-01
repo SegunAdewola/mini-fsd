@@ -22,16 +22,17 @@ no longer place the box on the floor.
 
 ## Decision
 
-The monitor keeps a short memory of the floor. A small grid in the odometry
-frame, about 3 x 3 m in 5 cm cells, follows the robot and holds each cell's last
+The monitor keeps a short memory of the floor. A grid of 5 cm cells in the
+odometry frame, out to 2.5 m around the robot, and holds each cell's last
 sighting: floor, not floor, or never seen. Each frame marks the cells the image
 covers, placed on the floor with `ground.floor_points` and the robot's true pose
 (ADR 0004); the newest sighting wins, so a cell a walker covered reads as floor
-again once the walker has gone. At start, the cells within 1 m of the robot are
-marked floor: the generator keeps that area clear around the spawn, as a real
-robot would be switched on standing on clear floor. Without this, the robot
-could never move, since the floor right in front of it is in the blind strip
-whichever way it turns.
+again once the walker has gone. At start, the cells within 1.2 m of the robot
+are marked floor, the camera's blind 1.07 m plus a margin. Clutter keeps 1 m
+clear around the spawn, as a real robot would be switched on standing on clear
+floor, and the first frame overwrites the part of the rest it can see. Without
+this, the robot could never move, since the floor right in front of it is in the
+blind strip whichever way it turns.
 
 Forward motion is allowed only when every cell of the stopping path was last
 seen as floor. Sightings don't expire: whatever moves into the blind strip is

@@ -616,13 +616,13 @@ against the settled value.
   the same outputs as one after another; with fake models that sleep, the time
   is near the longest sleep, not the sum.
 - [ ] E6.4 `[CV]` exp: the sustained run on the kept variants.
-- [ ] S1 `[R]` feat(safety): `minifsd.safety`, ROS-free, a floor memory (ADR
+- [x] S1 `[R]` feat(safety): `minifsd.safety`, ROS-free, a floor memory (ADR
   0010; the camera can't see the floor nearer than 1.07 m, where the robot
-  stops). A grid in the odometry frame, about 3 x 3 m in 5 cm cells around the
+  stops). A grid in the odometry frame, 5 cm cells out to 2.5 m around the
   robot, keeps each cell's last sighting (floor, not floor, or never seen; the
   newest wins); each frame marks the cells in view with `ground.floor_points`
-  and the robot's pose. At start the cells within 1 m are floor (the generator
-  keeps the spawn clear), or the robot could never move. Forward motion is
+  and the robot's pose. At start the cells within 1.2 m are floor (the camera's
+  blind 1.07 m plus a margin), or the robot could never move. Forward motion is
   allowed only when every cell of the stopping path (v times the perception
   latency, plus v^2 / 2a with MPPI's 3 m/s^2, plus a 0.1 m margin, as wide as
   the robot) was last seen as floor; sightings don't expire (ADR 0010). A frame
@@ -1328,3 +1328,13 @@ Add a row at the end of each session.
 - **2026-11-29** E6.5 and E6.6 added before E6.4, so the sustained run times the
   final stack: a smaller floor input, then the models run in parallel. Without
   them the stack stays at 126 ms, and the report gives that.
+- **2026-11-30** S1: `minifsd.safety.monitor`. `FloorMemory` keeps each 5 cm
+  cell's last sighting in a dict, out to 2.5 m (3 x 3 m reached only 1.5 m, too
+  short for the plan's own "seen from 2 m back" test). The spawn seed is 1.2 m,
+  not 1 m: the camera first sees floor at 1.07 m, so a 1 m seed left a ring
+  never marked, and the robot would have stopped 0.6 m out. A cell any non-floor
+  pixel lands in reads as not floor. `see` costs 5.9 ms a frame at stride 2 and
+  `path_clear` 0.06 ms. A seed loop stepping in metres skipped cells (7 x 0.05 /
+  0.05 is 6.999...); it steps through cell indices now. Known risk for S3: a
+  robot that turns towards floor it never saw (beside it, say) can't move
+  forward until it backs up or the view changes.
