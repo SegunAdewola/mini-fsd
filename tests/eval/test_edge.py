@@ -30,11 +30,12 @@ def _run(
     threads: int = 2,
     metric: str = "iou",
     time: str = "2026-11-29T10:00:00",
+    dataset: str = "val",
 ) -> report.Run:
     return report.Run(
         candidate=candidate,
         task="floor",
-        dataset="val",
+        dataset=dataset,
         metrics={metric: score},
         p50_ms=p50,
         p95_ms=p50 * 1.1,
@@ -130,3 +131,22 @@ def test_the_tables_name_each_variant_and_each_cap() -> None:
     assert "f-coreml" in text and "106" in text
     assert "125" in text  # the stack at 2 threads: 106 + 19
     assert "| 1 " in text  # the 1-thread row, with nothing logged at it
+
+
+def test_the_floor_model_picks_the_smallest_input_within_the_tolerance() -> (
+    None
+):
+    # E6.5's session: 196 loses 0.0007 IoU, 168 loses 0.0143 (out).
+    floor = next(m for m in edge.MODELS if m.name == "floor")
+    stem = "floor-dinov2-s-v10"
+    runs = [
+        _run(f"{stem}-onnx", 0.5159, 222, dataset=edge.NYU),
+        _run(f"{stem}-coreml", 0.5159, 118, dataset=edge.NYU),
+        _run(f"{stem}-coreml@196", 0.5152, 74.5, dataset=edge.NYU),
+        _run(f"{stem}-coreml@168", 0.5016, 59.1, dataset=edge.NYU),
+        _run(f"{stem}-coreml@126", 0.4943, 34.1, dataset=edge.NYU),
+    ]
+    assert _picked(floor, runs, 2).candidate == f"{stem}-coreml@196"
+    table = edge.markdown(runs, models=[floor], caps=[2])
+    for size in (196, 168, 126):
+        assert f"{stem}-coreml@{size}" in table

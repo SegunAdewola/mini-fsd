@@ -9,6 +9,10 @@ model and thread cap, run the fastest variant whose metric is at most
 TOLERANCE worse than FP32's. The stack's latency at a cap is the sum of the
 picks' p50, checked against the 50 ms budget (report.BUDGET_MS).
 
+E6.5 adds the floor model at smaller inputs (CoreML only, at 2 threads,
+since CoreML ignores the cap) as more variants under the same rule, so the
+smallest size within TOLERANCE wins.
+
 Each run's own metrics are used, so a variant whose output differs between
 runs (CoreML can) is judged on the run that timed it.
 """
@@ -24,6 +28,7 @@ TOLERANCE = 0.01  # the most a variant may lose on its metric
 CAPS = (1, 2, 4)  # thread caps (ADR 0009)
 NYU = "nyuv2-val"
 SIM = "coco:data/sim/v10/val"
+FLOOR_SIZES = (196, 168, 126)  # E6.5: short side in px; full is 238 x 322
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,6 +53,7 @@ MODELS = (
             "floor-dinov2-s-v10-onnx",
             "floor-dinov2-s-v10-int8",
             "floor-dinov2-s-v10-coreml",
+            *(f"floor-dinov2-s-v10-coreml@{h}" for h in FLOOR_SIZES),
         ),
         NYU,
     ),
