@@ -16,8 +16,17 @@ intrinsics from CameraInfo, so nothing here assumes the sim.
 
 Model mode keeps only the newest frame (queue depth 1): a model slower than
 the camera should skip frames, not fall behind on old ones.
+
+Model mode can also inject one fault from a set time (F1,
+minifsd.faults.injector): fault:=blackout, delay, drop or depth_scale, with
+fault_start, fault_delay, fault_drop_rate, fault_scale and fault_seed. Every
+frame goes through the injector; a delayed one is released by a 10 ms timer
+and keeps its own stamp, so it reaches the costmaps and the safety monitor
+looking old. Truth mode refuses faults: blacking out an image means nothing
+to the sim's exact depth, and F2 tests the robot as it runs, on the models.
 """
 
+import math
 import pathlib
 
 import numpy as np
@@ -32,6 +41,7 @@ from std_msgs.msg import Header
 
 from minifsd.demo import overlay
 from minifsd.eval import depth_align
+from minifsd.faults import injector
 from minifsd.geometry import frames
 from minifsd.perception import detect_onnx, obstacles, onnx_models, pipeline
 
@@ -44,6 +54,7 @@ DETECT_MODEL = "detect-yolo26n/best.onnx"
 # too little floor in view: 1 / depth = 0.172 d + 0.543.
 FALLBACK_SCALE = 0.172
 FALLBACK_SHIFT = 0.543
+DELAY_TICK = 0.01  # seconds between checks for delayed frames
 
 
 class PerceptionNode(rclpy.node.Node):
@@ -56,7 +67,8 @@ class PerceptionNode(rclpy.node.Node):
             **kwargs: Passed to rclpy's Node (tests set parameters this way).
 
         Raises:
-            ValueError: For an unknown source.
+            ValueError: For an unknown source or a bad fault, or any fault
+                with source truth.
         """
         super().__init__("perception", **kwargs)  # type: ignore[arg-type]
         self._target = self.declare_parameter("target_frame", "base_link").value
@@ -65,8 +77,20 @@ class PerceptionNode(rclpy.node.Node):
             self.declare_parameter("models_dir", "data/models").value
         )
         threads = self.declare_parameter("threads", 2).value
+        fault = injector.Fault(
+            kind=self.declare_parameter("fault", "none").value,
+            start=self.declare_parameter("fault_start", 0.0).value,
+            delay=self.declare_parameter("fault_delay", 0.0).value,
+            drop_rate=self.declare_parameter("fault_drop_rate", 0.0).value,
+            scale=self.declare_parameter("fault_scale", 1.0).value,
+        )
+        seed = self.declare_parameter("fault_seed", 0).value
         if source not in SOURCES:
             raise ValueError(f"source must be one of {SOURCES}, got {source!r}")
+        if source == "truth" and fault.kind != "none":
+            raise ValueError(
+                f"fault {fault.kind!r} needs source model, not truth"
+            )
         self._intrinsics: frames.Intrinsics | None = None
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
@@ -89,6 +113,11 @@ class PerceptionNode(rclpy.node.Node):
         )
         self._frames = 0
         self._from_floor = 0
+        self._injector = injector.Injector(fault, seed)
+        # The held frames' headers, by stamp, to publish with each.
+        self._headers: dict[float, Header] = {}
+        if fault.kind == "delay":
+            self.create_timer(DELAY_TICK, self._release_due)
         self._overlay = self.create_publisher(Image, "perception/overlay", 1)
         self.create_subscription(
             CameraInfo, "camera/color/camera_info", self._on_info, 10
@@ -97,6 +126,8 @@ class PerceptionNode(rclpy.node.Node):
             Image, "camera/color/image_raw", self._on_rgb, 1
         )
         self.get_logger().info(f"running the models from {models}")
+        if fault.kind != "none":
+            self.get_logger().warn(f"injecting {fault}")
 
     def _on_info(self, msg: CameraInfo) -> None:
         # K is row-major: [fx 0 cx; 0 fy cy; 0 0 1].
@@ -165,27 +196,62 @@ class PerceptionNode(rclpy.node.Node):
                 f"expected rgb8, got {msg.encoding}", once=True
             )
             return
-        pose = self._camera_pose(msg.header.frame_id)
-        if pose is None:
-            return
         # Rows may be padded: step is bytes per row, 3 bytes per pixel.
         rgb = (
             np.frombuffer(msg.data, dtype=np.uint8)
             .reshape(msg.height, msg.step)[:, : msg.width * 3]
             .reshape(msg.height, msg.width, 3)
         )
-        seen = self._pipeline(rgb, self._intrinsics, *pose)
-        self._publish_cloud(msg.header.stamp, seen.points)
+        stamp = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
+        self._headers[stamp] = msg.header
+        self._injector.arrive(stamp, rgb)
+        if self._injector.fault.kind != "delay":
+            self._release(math.inf)  # nothing is held back: run it now
+
+    def _release_due(self) -> None:
+        self._release(self.get_clock().now().nanoseconds * 1e-9)
+
+    def _release(self, now: float) -> None:
+        """Runs the newest frame the injector has released by `now`.
+
+        Older released frames are skipped, as the queue depth of 1 skips
+        frames the models are too slow for.
+        """
+        due = self._injector.ready(now)
+        if not due:
+            return
+        stamp, rgb = due[-1]
+        header = self._headers[stamp]
+        # Forget the headers of this frame and every frame before it,
+        # dropped or skipped.
+        self._headers = {s: h for s, h in self._headers.items() if s > stamp}
+        self._process(header, rgb)
+
+    def _process(self, header: Header, rgb: np.ndarray) -> None:
+        if self._intrinsics is None:
+            return
+        pose = self._camera_pose(header.frame_id)
+        if pose is None:
+            return
+        stamp = rclpy.time.Time.from_msg(header.stamp).nanoseconds * 1e-9
+        seen = self._pipeline(
+            rgb,
+            self._intrinsics,
+            *pose,
+            adjust=lambda depth: self._injector.depth(stamp, depth),
+        )
+        self._publish_cloud(header.stamp, seen.points)
         drawn = overlay.draw_boxes(
             overlay.draw_floor(rgb, seen.floor), seen.boxes
         )
+        height, width = rgb.shape[:2]
         self._overlay.publish(
             Image(
-                header=msg.header,
-                height=msg.height,
-                width=msg.width,
+                header=header,
+                height=height,
+                width=width,
                 encoding="rgb8",
-                step=msg.width * 3,
+                step=width * 3,
                 data=drawn.tobytes(),
             )
         )

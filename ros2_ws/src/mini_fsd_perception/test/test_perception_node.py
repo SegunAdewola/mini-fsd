@@ -4,8 +4,8 @@ A probe node plays the camera: it publishes the camera's static transform,
 camera_info, a depth image of a wall 3 m ahead and an RGB frame. The
 geometry and the pipeline are tested in tests/perception (no ROS); this
 checks the wiring and frames, with source:=truth (sim depth) and
-source:=model (the ONNX models, M4.6). The model test needs the exported
-models in data/models and skips without them.
+source:=model (the ONNX models, M4.6), and the injected faults (F1). The
+model tests need the exported models in data/models and skip without them.
 """
 
 import pathlib
@@ -17,6 +17,7 @@ import pytest
 import rclpy
 import rclpy.executors
 import rclpy.node
+import rclpy.time
 import tf2_ros
 from geometry_msgs.msg import TransformStamped
 from rclpy.parameter import Parameter
@@ -34,6 +35,10 @@ OPTICAL = "camera_optical_frame"
 # src/minifsd/__init__.py -> the repo root (an editable install).
 MODELS = pathlib.Path(minifsd.__file__).resolve().parents[2] / "data/models"
 MODEL_TIMEOUT = 30.0  # loading three ONNX models takes a few seconds
+needs_models = pytest.mark.skipif(
+    not (MODELS / perception_node.FLOOR_MODEL).exists(),
+    reason="needs the exported ONNX models in data/models (M4.4)",
+)
 
 
 class Camera(rclpy.node.Node):
@@ -42,9 +47,10 @@ class Camera(rclpy.node.Node):
     def __init__(self) -> None:
         super().__init__("fake_camera")
         self.clouds: list[PointCloud2] = []
+        self.ages: list[float] = []  # each cloud's age on arrival, seconds
         self.overlays: list[Image] = []
         self.create_subscription(
-            PointCloud2, "camera/obstacles", self.clouds.append, 10
+            PointCloud2, "camera/obstacles", self._on_cloud, 10
         )
         self.create_subscription(
             Image, "perception/overlay", self.overlays.append, 10
@@ -67,8 +73,15 @@ class Camera(rclpy.node.Node):
         self._tf = tf2_ros.StaticTransformBroadcaster(self)
         self._tf.sendTransform(t)
 
+    def _on_cloud(self, msg: PointCloud2) -> None:
+        now = self.get_clock().now().nanoseconds
+        stamp = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds
+        self.ages.append((now - stamp) * 1e-9)
+        self.clouds.append(msg)
+
     def publish(self) -> None:
-        header = Header(frame_id=OPTICAL)
+        # Stamped like a real camera, so a delayed frame's age shows.
+        header = Header(frame_id=OPTICAL, stamp=self.get_clock().now().to_msg())
         info = CameraInfo(header=header, width=K.width, height=K.height)
         info.k = K.matrix.flatten().tolist()
         self.info.publish(info)
@@ -98,11 +111,12 @@ class Camera(rclpy.node.Node):
 
 
 class Harness:
-    def __init__(self, source: str = "truth") -> None:
+    def __init__(self, source: str = "truth", **params: object) -> None:
         self.node = perception_node.PerceptionNode(
             parameter_overrides=[
                 Parameter("source", value=source),
                 Parameter("models_dir", value=str(MODELS)),
+                *(Parameter(k, value=v) for k, v in params.items()),
             ]
         )
         self.camera = Camera()
@@ -117,6 +131,13 @@ class Harness:
         while not done():
             assert time.monotonic() < deadline, "timed out"
             self.camera.publish()  # like a camera: keep sending frames
+            for _ in range(5):
+                self.executor.spin_once(timeout_sec=0.01)
+
+    def spin_for(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            self.camera.publish()
             for _ in range(5):
                 self.executor.spin_once(timeout_sec=0.01)
 
@@ -147,10 +168,7 @@ def test_publishes_the_wall_in_the_robot_frame(h: Harness) -> None:
     assert xyz[:, 2].min() >= 0.05  # nothing at floor level
 
 
-@pytest.mark.skipif(
-    not (MODELS / perception_node.FLOOR_MODEL).exists(),
-    reason="needs the exported ONNX models in data/models (M4.4)",
-)
+@needs_models
 def test_model_mode_turns_rgb_into_a_cloud_and_an_overlay() -> None:
     rclpy.init()
     try:
@@ -166,3 +184,68 @@ def test_model_mode_turns_rgb_into_a_cloud_and_an_overlay() -> None:
         h.close()
     finally:
         rclpy.shutdown()
+
+
+def test_truth_mode_refuses_a_fault(h: Harness) -> None:
+    # Blacking out an image means nothing to the sim's exact depth.
+    with pytest.raises(ValueError, match="needs source model"):
+        perception_node.PerceptionNode(
+            parameter_overrides=[
+                Parameter("source", value="truth"),
+                Parameter("fault", value="blackout"),
+            ]
+        )
+
+
+@pytest.fixture
+def model() -> Iterator[Callable[..., Harness]]:
+    """Makes a model-mode harness with the given fault parameters."""
+    rclpy.init()
+    made: list[Harness] = []
+
+    def make(**params: object) -> Harness:
+        made.append(Harness(source="model", **params))
+        return made[-1]
+
+    try:
+        yield make
+        for harness in made:
+            harness.close()
+    finally:
+        rclpy.shutdown()
+
+
+@needs_models
+def test_a_drop_rate_of_one_loses_every_frame(
+    model: Callable[..., Harness],
+) -> None:
+    h = model(fault="drop", fault_drop_rate=1.0)
+    h.spin_for(3.0)
+    assert h.camera.clouds == []
+    assert h.camera.overlays == []
+
+
+@needs_models
+def test_a_delayed_frame_arrives_late_and_looks_old(
+    model: Callable[..., Harness],
+) -> None:
+    h = model(fault="delay", fault_delay=1.0)
+    h.spin_until(lambda: bool(h.camera.clouds), timeout=MODEL_TIMEOUT)
+    # Released no sooner than its stamp plus the delay, on the same clock;
+    # 1 ms for the node's float seconds.
+    assert min(h.camera.ages) >= 1.0 - 1e-3
+
+
+@needs_models
+def test_a_blackout_turns_the_overlay_black(
+    model: Callable[..., Harness],
+) -> None:
+    h = model(fault="blackout")
+    h.spin_until(lambda: bool(h.camera.overlays), timeout=MODEL_TIMEOUT)
+    overlay = h.camera.overlays[-1]
+    rgb = np.frombuffer(overlay.data, np.uint8).reshape(
+        overlay.height, overlay.width, 3
+    )
+    # The grey frame has red 128 (70 under the green floor tint, whose
+    # red is 0); black has 0. Box outlines are thin, so allow 10%.
+    assert np.mean(rgb[..., 0] == 0) > 0.9

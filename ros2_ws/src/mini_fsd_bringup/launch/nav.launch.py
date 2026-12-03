@@ -5,7 +5,9 @@
 clutter:=N puts N boxes in the world that are not on the map; the robot must
 see them with the camera to get around them. people:=N (0 to 2) adds walkers
 pacing the hallway (M4.7). perception:=model runs the trained models on the
-camera image instead of reading the sim's exact depth (M4.6).
+camera image instead of reading the sim's exact depth (M4.6). With it,
+fault:= injects one perception fault from fault_start seconds (F1):
+    ... perception:=model fault:=delay fault_start:=20 fault_delay:=0.8
 
 Send a goal with RViz's "2D Goal Pose" tool, or by room number:
     ros2 topic pub --once /mission std_msgs/String "data: 'go to room 103'"
@@ -34,6 +36,15 @@ PARAMS = str(SHARE / "config" / "nav2.yaml")
 SIM_TIME = {"use_sim_time": True}
 # The exported models (M4.4): src/minifsd/__init__.py -> repo root.
 MODELS = pathlib.Path(minifsd.__file__).resolve().parents[2] / "data/models"
+# perception_node's fault parameters and their defaults (F1): no fault.
+FAULT_ARGS = [
+    ("fault", "none"),
+    ("fault_start", "0.0"),
+    ("fault_delay", "0.0"),
+    ("fault_drop_rate", "0.0"),
+    ("fault_scale", "1.0"),
+    ("fault_seed", "0"),
+]
 # Started and kept alive by the lifecycle manager, in this order.
 NAV2_NODES = [
     ("nav2_map_server", "map_server"),
@@ -80,6 +91,15 @@ def as_int(
     )
 
 
+def as_float(
+    value: launch.substitutions.LaunchConfiguration,
+) -> launch_ros.parameter_descriptions.ParameterValue:
+    """As as_int: fault_start:=20 would otherwise reach the node as an int."""
+    return launch_ros.parameter_descriptions.ParameterValue(
+        value, value_type=float
+    )
+
+
 def generate_launch_description() -> launch.LaunchDescription:
     seed = launch.substitutions.LaunchConfiguration("seed")
     rooms = launch.substitutions.LaunchConfiguration("rooms_per_side")
@@ -87,6 +107,10 @@ def generate_launch_description() -> launch.LaunchDescription:
     people = launch.substitutions.LaunchConfiguration("people")
     rviz = launch.substitutions.LaunchConfiguration("rviz")
     perception = launch.substitutions.LaunchConfiguration("perception")
+    fault = {
+        name: launch.substitutions.LaunchConfiguration(name)
+        for name, _ in FAULT_ARGS
+    }
 
     sim = launch.actions.IncludeLaunchDescription(
         launch.launch_description_sources.PythonLaunchDescriptionSource(
@@ -129,6 +153,11 @@ def generate_launch_description() -> launch.LaunchDescription:
             launch.actions.DeclareLaunchArgument(
                 "perception", default_value="truth"
             ),
+            # F1: one perception fault, model mode only (see the node).
+            *(
+                launch.actions.DeclareLaunchArgument(name, default_value=d)
+                for name, d in FAULT_ARGS
+            ),
             sim,
             # ADR 0004: the sim's odom is the true pose, so map = odom.
             launch_ros.actions.Node(
@@ -146,7 +175,16 @@ def generate_launch_description() -> launch.LaunchDescription:
                 output="screen",
                 parameters=[
                     SIM_TIME,
-                    {"source": perception, "models_dir": str(MODELS)},
+                    {
+                        "source": perception,
+                        "models_dir": str(MODELS),
+                        "fault": fault["fault"],
+                        "fault_start": as_float(fault["fault_start"]),
+                        "fault_delay": as_float(fault["fault_delay"]),
+                        "fault_drop_rate": as_float(fault["fault_drop_rate"]),
+                        "fault_scale": as_float(fault["fault_scale"]),
+                        "fault_seed": as_int(fault["fault_seed"]),
+                    },
                 ],
             ),
             # Same seed as the sim, so room numbers match the world.

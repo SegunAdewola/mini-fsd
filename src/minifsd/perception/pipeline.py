@@ -128,6 +128,7 @@ class Pipeline:
         k: frames.Intrinsics,
         rotation: np.ndarray,
         translation: np.ndarray,
+        adjust: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> Seen:
         """Runs one frame.
 
@@ -136,6 +137,9 @@ class Pipeline:
             k: The camera's intrinsics.
             rotation: (3, 3) optical frame to base_link (from TF).
             translation: (3,) the camera's position in base_link (from TF).
+            adjust: Applied to the metric depth before it becomes points;
+                F1's depth_scale fault goes in here. Box points are placed
+                on the floor, not by depth, so it doesn't move them.
 
         Returns:
             The floor, the metric depth, the boxes and the obstacle points.
@@ -144,6 +148,8 @@ class Pipeline:
         metric = metric_depth.metric_depth(
             self._depth(rgb), floor, k, rotation, translation, self._fallback
         )
+        if adjust is not None:
+            metric = dataclasses.replace(metric, depth=adjust(metric.depth))
         boxes = self._detect(rgb)
         points = np.concatenate(
             [

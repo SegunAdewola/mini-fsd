@@ -112,3 +112,49 @@ def test_a_person_box_adds_its_points_to_the_cloud(
     expected = pipeline.box_points([box], K, rotation, translation)
     assert seen.boxes == [box]
     assert len(seen.points) == len(expected) > 0
+
+
+def test_an_adjust_hook_changes_the_depth_points(
+    make_room: Room, make_pose: Pose
+) -> None:
+    # F1's depth_scale fault: a wall 3 m off read as 0.8 times as far.
+    depth, floor = make_room(H, 0.1, 3.0)
+    see = pipeline.Pipeline(
+        floor=lambda rgb: floor,
+        depth=lambda rgb: 2.0 / depth + 0.3,
+        detect=lambda rgb: [],
+        fallback=FALLBACK,
+    )
+    rotation, translation = make_pose(H, 0.1)
+    plain = see(RGB, K, rotation, translation)
+    seen = see(RGB, K, rotation, translation, adjust=lambda d: d * 0.8)
+    np.testing.assert_allclose(seen.metric.depth, plain.metric.depth * 0.8)
+    # Each point moves 0.8 of the way along its ray from the camera, 0.5 m
+    # up. So the floor rises to a sheet at 0.5 * 0.2 = 0.1 m, above
+    # MIN_HEIGHT: false obstacles everywhere, as a bad scale fit would give.
+    z = seen.points[:, 2]
+    sheet = np.isclose(z, 0.1, atol=1e-3)
+    assert sheet.any()
+    # The rest is the wall, now 2.4 m off instead of 3.
+    wall = seen.points[~sheet]
+    assert len(wall) > 0
+    np.testing.assert_allclose(wall[:, 0], 2.4, rtol=0.02)
+
+
+def test_an_adjust_hook_leaves_the_box_points_alone(
+    make_room: Room, make_pose: Pose
+) -> None:
+    # Boxes are placed on the floor, not by depth, so a bad depth scale
+    # doesn't move them. The wall stays past MAX_RANGE even scaled.
+    depth, floor = make_room(H, 0.1, 8.0)
+    rotation, translation = make_pose(H, 0.1)
+    box = _box("person", bottom=200.0)
+    see = pipeline.Pipeline(
+        floor=lambda rgb: floor,
+        depth=lambda rgb: 2.0 / depth + 0.3,
+        detect=lambda rgb: [box],
+        fallback=FALLBACK,
+    )
+    seen = see(RGB, K, rotation, translation, adjust=lambda d: d * 1.5)
+    expected = pipeline.box_points([box], K, rotation, translation)
+    np.testing.assert_array_equal(seen.points, expected)
