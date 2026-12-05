@@ -72,13 +72,27 @@ class Clicks:
         self._labels.clear()
 
 
+# The closest zoom: one photo pixel per screen pixel.
+MAX_SCALE = 1.0
+
+
 @dataclasses.dataclass(frozen=True)
 class View:
-    """How a photo is shown: shrunk by `scale` to width x height."""
+    """How a photo is shown in a window of width x height.
+
+    The window shows the photo from (left, top) on, scaled by `scale`.
+    OpenCV's window has no pinch zoom, so the tool zooms and pans with keys
+    (zoomed, panned). The window always shows the photo, never past its edges.
+    """
 
     scale: float
     width: int
     height: int
+    left: float = 0.0  # photo pixel at the window's left edge
+    top: float = 0.0  # photo pixel at the window's top edge
+    photo_width: int = 0
+    photo_height: int = 0
+    min_scale: float = 0.0  # the whole photo in the window
 
     @classmethod
     def fit(
@@ -90,17 +104,79 @@ class View:
     ) -> "View":
         """The largest view of the photo inside the window, never enlarged."""
         scale = min(1.0, max_width / photo_width, max_height / photo_height)
+        # Rounded down, so the window never shows past the photo's edge.
         return cls(
-            scale, round(photo_width * scale), round(photo_height * scale)
+            scale,
+            int(photo_width * scale),
+            int(photo_height * scale),
+            photo_width=photo_width,
+            photo_height=photo_height,
+            min_scale=scale,
         )
 
     def to_photo(self, u: float, v: float) -> tuple[float, float]:
         """Window pixel to photo pixel."""
-        return u / self.scale, v / self.scale
+        return u / self.scale + self.left, v / self.scale + self.top
 
     def to_window(self, x: float, y: float) -> tuple[float, float]:
         """Photo pixel to window pixel."""
-        return x * self.scale, y * self.scale
+        return (x - self.left) * self.scale, (y - self.top) * self.scale
+
+    def _placed(self, scale: float, left: float, top: float) -> "View":
+        """This view at a scale and corner, kept inside the photo."""
+        scale = min(max(scale, self.min_scale), max(MAX_SCALE, self.min_scale))
+        if scale == self.min_scale:  # all the way out: the whole photo
+            return dataclasses.replace(self, scale=scale, left=0.0, top=0.0)
+        left = min(
+            max(left, 0.0), max(0.0, self.photo_width - self.width / scale)
+        )
+        top = min(
+            max(top, 0.0), max(0.0, self.photo_height - self.height / scale)
+        )
+        return dataclasses.replace(self, scale=scale, left=left, top=top)
+
+    def zoomed(self, factor: float, u: float, v: float) -> "View":
+        """Zoomed by `factor` around window pixel (u, v).
+
+        That pixel keeps showing the same photo pixel, unless that would
+        show past the photo's edge.
+        """
+        x, y = self.to_photo(u, v)
+        scale = min(
+            max(self.scale * factor, self.min_scale),
+            max(MAX_SCALE, self.min_scale),
+        )
+        return self._placed(scale, x - u / scale, y - v / scale)
+
+    def panned(self, du: float, dv: float) -> "View":
+        """Moved by (du, dv) window pixels; positive shows more right, down."""
+        return self._placed(
+            self.scale, self.left + du / self.scale, self.top + dv / self.scale
+        )
+
+    def crop(self, rgb: np.ndarray) -> np.ndarray:
+        """The part of the photo the window shows, at the window's size."""
+        x0, y0 = int(self.left), int(self.top)
+        x1 = min(
+            self.photo_width, int(np.ceil(self.left + self.width / self.scale))
+        )
+        y1 = min(
+            self.photo_height, int(np.ceil(self.top + self.height / self.scale))
+        )
+        part = rgb[y0:y1, x0:x1]
+        # Resize the whole-pixel crop, then trim the fraction of a pixel
+        # that the corner sits inside it.
+        sx = (x1 - x0) * self.scale
+        sy = (y1 - y0) * self.scale
+        shown = cv2.resize(
+            part, (round(sx), round(sy)), interpolation=cv2.INTER_AREA
+        )
+        du = round((self.left - x0) * self.scale)
+        dv = round((self.top - y0) * self.scale)
+        out = np.zeros((self.height, self.width) + rgb.shape[2:], rgb.dtype)
+        piece = shown[dv : dv + self.height, du : du + self.width]
+        out[: piece.shape[0], : piece.shape[1]] = piece
+        return out
 
 
 def box_from_drag(

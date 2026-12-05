@@ -5,7 +5,7 @@ import pathlib
 import cv2
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from minifsd.data import boxes, real_labels
@@ -110,3 +110,90 @@ def test_finished_photos_are_skipped_on_resume(tmp_path: pathlib.Path) -> None:
     # Label files never count as photos themselves.
     assert real_labels.photos(tmp_path) == [done, todo]
     assert real_labels.unlabelled(tmp_path) == [todo]
+
+
+# Zoom and pan (P3, after the hand test: OpenCV's window has no pinch zoom).
+W, H = 4624, 3472  # the Pixel's photos
+
+
+def _fit() -> real_labels.View:
+    return real_labels.View.fit(W, H, max_width=1600, max_height=1000)
+
+
+def _inside(view: real_labels.View) -> bool:
+    """The window shows only the photo, never past its edges."""
+    x0, y0 = view.to_photo(0, 0)
+    x1, y1 = view.to_photo(view.width, view.height)
+    eps = 1e-6
+    return x0 >= -eps and y0 >= -eps and x1 <= W + eps and y1 <= H + eps
+
+
+def test_zooming_in_keeps_the_point_under_the_mouse() -> None:
+    view = _fit()
+    u, v = view.width / 2, view.height / 2
+    before = view.to_photo(u, v)
+    zoomed = view.zoomed(2.0, u, v)
+    assert zoomed.scale == pytest.approx(2 * view.scale)
+    assert zoomed.to_photo(u, v) == pytest.approx(before)
+    assert (zoomed.width, zoomed.height) == (view.width, view.height)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.sampled_from(["zoom", "pan"]),
+            st.floats(0.25, 4.0),
+            st.floats(-2000, 2000),
+            st.floats(-2000, 2000),
+        ),
+        max_size=12,
+    ),
+    st.floats(0, W - 1),
+    st.floats(0, H - 1),
+)
+def test_any_zoom_and_pan_stays_inside_the_photo_and_round_trips(
+    moves: list[tuple[str, float, float, float]], x: float, y: float
+) -> None:
+    view = fit = _fit()
+    for kind, factor, a, b in moves:
+        if kind == "zoom":
+            u, v = abs(a) % view.width, abs(b) % view.height
+            view = view.zoomed(factor, u, v)
+        else:
+            view = view.panned(a, b)
+        assert _inside(view)
+        # Never smaller than the whole photo, never past 1 photo pixel per
+        # screen pixel.
+        assert fit.scale - 1e-9 <= view.scale <= real_labels.MAX_SCALE + 1e-9
+    u, v = view.to_window(x, y)
+    assert view.to_photo(u, v) == pytest.approx((x, y), abs=1e-6)
+
+
+def test_zooming_all_the_way_out_shows_the_whole_photo_again() -> None:
+    view = _fit().zoomed(3.0, 100, 100).panned(400, 300)
+    out = view.zoomed(0.01, 50, 50)
+    assert out.to_photo(0, 0) == pytest.approx((0.0, 0.0))
+    assert out.scale == pytest.approx(_fit().scale)
+
+
+# Each pixel holds its own photo x and y, so what the window shows can be
+# checked against to_photo. Built once: it is a full-size photo.
+_YS, _XS = np.mgrid[0:H, 0:W].astype(np.float32)
+COORDS = np.stack([_XS, _YS], axis=2)
+
+
+# Each example resizes a full-size photo, so the default deadline is too short.
+@settings(deadline=None, max_examples=25)
+@given(st.floats(1.0, 3.5), st.floats(0, 1), st.floats(0, 1))
+def test_the_window_shows_the_photo_pixels_it_maps_to(
+    zoom: float, fu: float, fv: float
+) -> None:
+    photo = COORDS
+    view = _fit().zoomed(zoom, fu * 1000, fv * 700)
+    shown = view.crop(photo)
+    assert shown.shape == (view.height, view.width, 2)
+    for u, v in ((10, 10), (view.width // 2, view.height // 2)):
+        x, y = view.to_photo(u + 0.5, v + 0.5)  # the window pixel's centre
+        # Within 2 window pixels: resizing blends neighbouring pixels.
+        assert abs(shown[v, u, 0] - x) <= 2 / view.scale
+        assert abs(shown[v, u, 1] - y) <= 2 / view.scale
