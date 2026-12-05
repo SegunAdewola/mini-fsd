@@ -161,3 +161,52 @@ def test_finds_every_corner_of_a_warped_board_within_half_a_pixel() -> None:
 def test_a_blank_image_has_no_corners() -> None:
     blank = np.full((480, 640), 128, dtype=np.uint8)
     assert camera.find_corners(blank, PATTERN) is None
+
+
+def _noisy_corners(k: frames.Intrinsics, seed: int, n: int) -> list[np.ndarray]:
+    rng = np.random.default_rng(seed)
+    return [
+        _project_board(rvec, tvec, k) + rng.normal(0.0, 0.2, (54, 2))
+        for rvec, tvec in _board_poses(rng, k, n)
+    ]
+
+
+def test_held_out_photos_of_the_same_camera_are_predicted_closely() -> None:
+    # P2's check: fit on most photos, predict the corners of the rest.
+    k = frames.Intrinsics(640, 480, 800.0, 800.0, 320.0, 240.0)
+    corners = _noisy_corners(k, seed=1, n=16)
+    errors = camera.holdout_errors(
+        corners, (640, 480), every=4, pattern=PATTERN, square_m=SQUARE_M
+    )
+    assert len(errors) == 4  # photos 0, 4, 8 and 12
+    assert max(errors) < 0.5  # 0.2 px of noise, so well under 1 px
+
+
+def test_a_held_out_photo_from_another_lens_is_caught() -> None:
+    k = frames.Intrinsics(640, 480, 800.0, 800.0, 320.0, 240.0)
+    corners = _noisy_corners(k, seed=2, n=16)
+    # Photo 0 is held out; it comes through a strongly distorting lens.
+    rng = np.random.default_rng(3)
+    [(rvec, tvec)] = _board_poses(rng, k, 1)
+    cols, rows = PATTERN
+    grid = np.zeros((cols * rows, 3))
+    grid[:, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * SQUARE_M
+    barrel = np.array([-0.4, 0.0, 0.0, 0.0, 0.0])
+    uv, _ = cv2.projectPoints(grid, rvec, tvec, k.matrix, barrel)
+    corners[0] = uv.reshape(-1, 2)
+    errors = camera.holdout_errors(
+        corners, (640, 480), every=4, pattern=PATTERN, square_m=SQUARE_M
+    )
+    assert errors[0] > 1.0
+    assert max(errors[1:]) < 0.5
+
+
+def test_a_calibration_survives_a_round_trip_through_json() -> None:
+    k = frames.Intrinsics(4624, 3472, 3585.6, 3585.1, 2294.8, 1736.7)
+    cal = camera.Calibration(
+        k, np.array([0.0636, -0.2292, 0.0001, 0.0, 0.2342]), 0.676
+    )
+    back = camera.Calibration.from_json(cal.to_json())
+    assert back.k == cal.k
+    np.testing.assert_array_equal(back.distortion, cal.distortion)
+    assert back.rms_px == cal.rms_px

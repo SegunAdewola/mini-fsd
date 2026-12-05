@@ -9,6 +9,7 @@ photos of a printed checkerboard, with OpenCV.
 """
 
 import dataclasses
+import json
 from collections.abc import Sequence
 
 import cv2
@@ -81,6 +82,32 @@ class Calibration:
     k: frames.Intrinsics
     distortion: np.ndarray
     rms_px: float
+
+    def to_json(self) -> str:
+        """The calibration as JSON, to keep next to the photos."""
+        k = self.k
+        return json.dumps(
+            {
+                "width": k.width,
+                "height": k.height,
+                "fx": k.fx,
+                "fy": k.fy,
+                "cx": k.cx,
+                "cy": k.cy,
+                "distortion": self.distortion.tolist(),
+                "rms_px": self.rms_px,
+            },
+            indent=2,
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> "Calibration":
+        """Reads what to_json wrote."""
+        d = json.loads(text)
+        k = frames.Intrinsics(
+            d["width"], d["height"], d["fx"], d["fy"], d["cx"], d["cy"]
+        )
+        return cls(k, np.asarray(d["distortion"], np.float64), d["rms_px"])
 
 
 def board_points(pattern: tuple[int, int], square_m: float) -> np.ndarray:
@@ -156,3 +183,50 @@ def calibrate(
         float(matrix[1, 2]),
     )
     return Calibration(k, np.asarray(distortion).ravel(), float(rms))
+
+
+def holdout_errors(
+    corners: Sequence[np.ndarray],
+    image_size: tuple[int, int],
+    every: int = 4,
+    pattern: tuple[int, int] = BOARD,
+    square_m: float = 0.025,
+) -> list[float]:
+    """How well a calibration predicts photos it wasn't fitted on (P2).
+
+    Every `every`-th photo, starting with the first, is held back; the rest
+    are calibrated. Each held-back board's pose is then found with that
+    calibration (solvePnP), and its corners are projected back. A camera
+    that fits only its own photos predicts the others badly.
+
+    Args:
+        corners: Per photo, find_corners' (N, 2) output.
+        image_size: (width, height) of the photos.
+        every: Hold back one photo in this many.
+        pattern: Inner corners (columns, rows).
+        square_m: Side of one square.
+
+    Returns:
+        Per held-back photo, in order, the RMS distance in pixels between
+        its found and predicted corners.
+    """
+    held = [c for i, c in enumerate(corners) if i % every == 0]
+    fitted = calibrate(
+        [c for i, c in enumerate(corners) if i % every],
+        image_size,
+        pattern,
+        square_m,
+    )
+    board = board_points(pattern, square_m)
+    errors = []
+    for found in held:
+        uv = np.asarray(found, np.float64).reshape(-1, 1, 2)
+        _, rvec, tvec = cv2.solvePnP(
+            board, uv, fitted.k.matrix, fitted.distortion
+        )
+        predicted, _ = cv2.projectPoints(
+            board, rvec, tvec, fitted.k.matrix, fitted.distortion
+        )
+        gap = predicted.reshape(-1, 2) - uv.reshape(-1, 2)
+        errors.append(float(np.sqrt((gap**2).sum(axis=1).mean())))
+    return errors
