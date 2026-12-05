@@ -10,6 +10,7 @@ onnxruntime is imported inside the session helper, so this module loads in
 any env, and never imports torch.
 """
 
+import hashlib
 import pathlib
 from typing import Any
 
@@ -23,7 +24,26 @@ from minifsd.perception import depth_student, floor_segformer
 COREML_OPTIONS = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
 
 
-def session(path: pathlib.Path, threads: int, coreml: bool = False) -> Any:
+def coreml_cache(path: pathlib.Path, root: pathlib.Path) -> pathlib.Path:
+    """The folder that keeps CoreML's compile of the model at `path`.
+
+    Named after a hash of the file's contents, not its path: ONNX Runtime's
+    own cache key comes from the path, so a model re-exported to the same
+    path would otherwise run the old compile.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return root / digest.hexdigest()[:16]
+
+
+def session(
+    path: pathlib.Path,
+    threads: int,
+    coreml: bool = False,
+    cache: pathlib.Path | None = None,
+) -> Any:
     """An ONNX Runtime session capped at `threads` (the edge budget).
 
     Args:
@@ -32,6 +52,9 @@ def session(path: pathlib.Path, threads: int, coreml: bool = False) -> Any:
             is outside it.
         coreml: Run on Apple's CoreML first, with the CPU behind it for any
             op CoreML can't run.
+        cache: With coreml, a folder to keep CoreML's compiled model in
+            (see coreml_cache). Compiling the floor model takes about 2
+            minutes; a kept compile loads in about 17 s (E6.6).
     """
     import onnxruntime
 
@@ -40,7 +63,12 @@ def session(path: pathlib.Path, threads: int, coreml: bool = False) -> Any:
     options.inter_op_num_threads = 1
     providers: list[Any] = ["CPUExecutionProvider"]
     if coreml:
-        providers.insert(0, ("CoreMLExecutionProvider", COREML_OPTIONS))
+        coreml_options = dict(COREML_OPTIONS)
+        if cache is not None:
+            folder = coreml_cache(path, cache)
+            folder.mkdir(parents=True, exist_ok=True)
+            coreml_options["ModelCacheDirectory"] = str(folder)
+        providers.insert(0, ("CoreMLExecutionProvider", coreml_options))
     return onnxruntime.InferenceSession(str(path), options, providers=providers)
 
 
@@ -48,7 +76,11 @@ class OnnxFloor:
     """The DINOv2 floor model (E2b) from its ONNX export."""
 
     def __init__(
-        self, path: pathlib.Path, threads: int = 2, coreml: bool = False
+        self,
+        path: pathlib.Path,
+        threads: int = 2,
+        coreml: bool = False,
+        cache: pathlib.Path | None = None,
     ) -> None:
         """Loads the model.
 
@@ -56,8 +88,9 @@ class OnnxFloor:
             path: An .onnx file from onnx_export.export_floor.
             threads: ONNX Runtime's thread cap.
             coreml: Run through CoreML (see session).
+            cache: Where to keep CoreML's compile (see session).
         """
-        self._session = session(path, threads, coreml)
+        self._session = session(path, threads, coreml, cache)
         node = self._session.get_inputs()[0]
         self._input = node.name
         self._height, self._width = int(node.shape[2]), int(node.shape[3])
@@ -90,7 +123,11 @@ class OnnxDepth:
     """The distilled depth student (E3b) from its ONNX export."""
 
     def __init__(
-        self, path: pathlib.Path, threads: int = 2, coreml: bool = False
+        self,
+        path: pathlib.Path,
+        threads: int = 2,
+        coreml: bool = False,
+        cache: pathlib.Path | None = None,
     ) -> None:
         """Loads the model.
 
@@ -98,8 +135,9 @@ class OnnxDepth:
             path: An .onnx file from onnx_export.export_depth.
             threads: ONNX Runtime's thread cap.
             coreml: Run through CoreML (see session).
+            cache: Where to keep CoreML's compile (see session).
         """
-        self._session = session(path, threads, coreml)
+        self._session = session(path, threads, coreml, cache)
         self._input = self._session.get_inputs()[0].name
 
     def predict(self, rgb: np.ndarray) -> np.ndarray:

@@ -28,6 +28,7 @@ from std_msgs.msg import Header
 import minifsd
 from mini_fsd_perception import perception_node
 from minifsd.geometry import frames
+from minifsd.perception import picks
 
 TIMEOUT = 5.0
 K = frames.intrinsics_from_fovy(320, 240, 50.0)
@@ -36,8 +37,11 @@ OPTICAL = "camera_optical_frame"
 MODELS = pathlib.Path(minifsd.__file__).resolve().parents[2] / "data/models"
 MODEL_TIMEOUT = 30.0  # loading three ONNX models takes a few seconds
 needs_models = pytest.mark.skipif(
-    not (MODELS / perception_node.FLOOR_MODEL).exists(),
-    reason="needs the exported ONNX models in data/models (M4.4)",
+    not all(
+        (MODELS / name).exists()
+        for name in (picks.FLOOR_MODEL, picks.FLOOR_196)
+    ),
+    reason="needs the exported ONNX models in data/models (M4.4, E6.5)",
 )
 
 
@@ -169,10 +173,14 @@ def test_publishes_the_wall_in_the_robot_frame(h: Harness) -> None:
 
 
 @needs_models
-def test_model_mode_turns_rgb_into_a_cloud_and_an_overlay() -> None:
+@pytest.mark.parametrize("variant", picks.VARIANTS)
+def test_model_mode_turns_rgb_into_a_cloud_and_an_overlay(
+    variant: str,
+) -> None:
+    # picked: E6's CoreML models, run in parallel (E6.6); fp32: M4.8's.
     rclpy.init()
     try:
-        h = Harness(source="model")
+        h = Harness(source="model", variant=variant)
         h.spin_until(
             lambda: bool(h.camera.clouds and h.camera.overlays),
             timeout=MODEL_TIMEOUT,
@@ -249,3 +257,13 @@ def test_a_blackout_turns_the_overlay_black(
     # The grey frame has red 128 (70 under the green floor tint, whose
     # red is 0); black has 0. Box outlines are thin, so allow 10%.
     assert np.mean(rgb[..., 0] == 0) > 0.9
+
+
+def test_an_unknown_variant_is_refused(h: Harness) -> None:
+    with pytest.raises(ValueError, match="variant must be one of"):
+        perception_node.PerceptionNode(
+            parameter_overrides=[
+                Parameter("source", value="model"),
+                Parameter("variant", value="fastest"),
+            ]
+        )

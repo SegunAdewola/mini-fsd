@@ -47,6 +47,10 @@ ROS-free in `minifsd.safety` (ADR 0003).
   first negative-obstacle option, so S4's stairwell openings need no extra
   logic: a hole is never seen as floor.
 - The robot and the M4.8 baseline don't change, so S3 compares like with like.
+  (Amended 2026-12-04: no longer true. M4.8 ran the models as FP32 on the CPU,
+  about 262 ms a frame, and E6.6 moves the node to the E6 picks run in parallel.
+  S3 reruns M4.8's model condition on the new node as its baseline, and M4.8
+  stays in the report as the slow-perception row.)
 - Anything that enters the blind strip after its floor was seen, a walker
   stepping in for example, gets through. Fault injection (F2) measures how
   often, and the report says so.

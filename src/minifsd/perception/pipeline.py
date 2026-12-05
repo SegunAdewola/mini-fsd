@@ -19,6 +19,7 @@ The models are plain functions, so the same pipeline runs on ONNX Runtime
 in the ROS node, on torch in a notebook, or on fakes in the tests.
 """
 
+import concurrent.futures
 import dataclasses
 from collections.abc import Callable, Sequence
 
@@ -106,6 +107,7 @@ class Pipeline:
         detect: Detect,
         fallback: depth_align.Fit,
         min_score: float = MIN_SCORE,
+        parallel: bool = False,
     ) -> None:
         """Takes the models as functions of an RGB image.
 
@@ -115,12 +117,36 @@ class Pipeline:
             detect: RGB to detections in image pixels.
             fallback: Depth scale to use when the floor can't give one.
             min_score: Lowest box score that adds costmap points.
+            parallel: Run the three models at the same time (E6.6), so a
+                frame takes about as long as the slowest. ONNX Runtime lets
+                go of Python's GIL while a model runs, so the threads really
+                overlap. False runs them one after another.
         """
         self._floor = floor
         self._depth = depth
         self._detect = detect
         self._fallback = fallback
         self._min_score = min_score
+        # Made once and reused, so no frame pays to start threads.
+        self._pool = (
+            concurrent.futures.ThreadPoolExecutor(
+                max_workers=3, thread_name_prefix="model"
+            )
+            if parallel
+            else None
+        )
+
+    def _models(
+        self, rgb: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list[detection.Detection]]:
+        """The floor mask, relative depth and boxes for one frame."""
+        if self._pool is None:
+            return self._floor(rgb), self._depth(rgb), self._detect(rgb)
+        floor = self._pool.submit(self._floor, rgb)
+        depth = self._pool.submit(self._depth, rgb)
+        boxes = self._pool.submit(self._detect, rgb)
+        # result() raises whatever the model raised, here in the caller.
+        return floor.result(), depth.result(), boxes.result()
 
     def __call__(
         self,
@@ -144,13 +170,12 @@ class Pipeline:
         Returns:
             The floor, the metric depth, the boxes and the obstacle points.
         """
-        floor = self._floor(rgb)
+        floor, relative, boxes = self._models(rgb)
         metric = metric_depth.metric_depth(
-            self._depth(rgb), floor, k, rotation, translation, self._fallback
+            relative, floor, k, rotation, translation, self._fallback
         )
         if adjust is not None:
             metric = dataclasses.replace(metric, depth=adjust(metric.depth))
-        boxes = self._detect(rgb)
         points = np.concatenate(
             [
                 obstacles.obstacle_points(

@@ -7,7 +7,10 @@ sources, chosen by the `source` parameter:
   straight into obstacle points (minifsd.perception.obstacles).
 - model (M4.6): camera/color/image_raw through the picked models in ONNX
   Runtime (minifsd.perception.pipeline): floor mask, boxes and depth scaled
-  on the floor each frame. It also publishes perception/overlay, the RGB
+  on the floor each frame. variant:=picked (the default) runs E6's picks,
+  through CoreML with the floor model at 196 px, the three at the same time
+  (E6.6); variant:=fp32 runs them as M4.8 did, FP32 on the CPU, in turn
+  (minifsd.perception.picks). It also publishes perception/overlay, the RGB
   frame with the floor tinted and the boxes drawn, for RViz.
 
 Either way the cloud goes to camera/obstacles in base_link, which the
@@ -40,20 +43,11 @@ from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Header
 
 from minifsd.demo import overlay
-from minifsd.eval import depth_align
 from minifsd.faults import injector
 from minifsd.geometry import frames
-from minifsd.perception import detect_onnx, obstacles, onnx_models, pipeline
+from minifsd.perception import obstacles, picks
 
 SOURCES = ("truth", "model")
-# Files under models_dir: the T5 picks, exported in M4.4.
-FLOOR_MODEL = "floor-dinov2-s-v10.onnx"
-DEPTH_MODEL = "depth-student.onnx"
-DETECT_MODEL = "detect-yolo26n/best.onnx"
-# The student's global fit on 300 v10 train frames (M4.6), for frames with
-# too little floor in view: 1 / depth = 0.172 d + 0.543.
-FALLBACK_SCALE = 0.172
-FALLBACK_SHIFT = 0.543
 DELAY_TICK = 0.01  # seconds between checks for delayed frames
 
 
@@ -77,6 +71,7 @@ class PerceptionNode(rclpy.node.Node):
             self.declare_parameter("models_dir", "data/models").value
         )
         threads = self.declare_parameter("threads", 2).value
+        variant_name = self.declare_parameter("variant", "picked").value
         fault = injector.Fault(
             kind=self.declare_parameter("fault", "none").value,
             start=self.declare_parameter("fault_start", 0.0).value,
@@ -103,14 +98,7 @@ class PerceptionNode(rclpy.node.Node):
                 Image, "camera/depth/image_raw", self._on_depth, 10
             )
             return
-        self._pipeline = pipeline.Pipeline(
-            floor=onnx_models.OnnxFloor(models / FLOOR_MODEL, threads).predict,
-            depth=onnx_models.OnnxDepth(models / DEPTH_MODEL, threads).predict,
-            detect=detect_onnx.OnnxDetector(
-                models / DETECT_MODEL, threads
-            ).predict,
-            fallback=depth_align.Fit(FALLBACK_SCALE, FALLBACK_SHIFT),
-        )
+        self._pipeline = picks.build(models, variant_name, threads)
         self._frames = 0
         self._from_floor = 0
         self._injector = injector.Injector(fault, seed)
@@ -125,7 +113,9 @@ class PerceptionNode(rclpy.node.Node):
         self.create_subscription(
             Image, "camera/color/image_raw", self._on_rgb, 1
         )
-        self.get_logger().info(f"running the models from {models}")
+        self.get_logger().info(
+            f"running the {variant_name} models from {models}"
+        )
         if fault.kind != "none":
             self.get_logger().warn(f"injecting {fault}")
 

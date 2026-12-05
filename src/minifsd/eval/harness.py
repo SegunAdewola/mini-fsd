@@ -267,7 +267,8 @@ def _load_coco(folder: pathlib.Path, limit: int | None) -> Iterator[CocoSample]:
         )
 
 
-def _git_commit() -> str:
+def git_commit() -> str:
+    """The short commit, with -dirty if tracked files have changes."""
     try:
         out = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -300,7 +301,7 @@ def append_result(
     row = {
         **dataclasses.asdict(result),
         **extra,
-        "git_commit": _git_commit(),
+        "git_commit": git_commit(),
         "time": datetime.datetime.now().isoformat(timespec="seconds"),
     }
     with path.open("a") as f:

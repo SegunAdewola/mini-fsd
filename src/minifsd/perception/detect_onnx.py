@@ -256,6 +256,7 @@ class OnnxDetector:
         kind: str = "yolo",
         size: int | None = None,
         coreml: bool = False,
+        cache: pathlib.Path | None = None,
     ) -> None:
         """Opens the model, on the CPU unless coreml.
 
@@ -266,13 +267,14 @@ class OnnxDetector:
                 see the module docstring.
             size: Input side in pixels; read from the model if None.
             coreml: Run through CoreML (see onnx_models.session).
+            cache: Where to keep CoreML's compile (onnx_models.session).
 
         Raises:
             ValueError: For an unknown kind.
         """
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
-        self._session = onnx_models.session(path, threads, coreml)
+        self._session = onnx_models.session(path, threads, coreml, cache)
         model_input = self._session.get_inputs()[0]
         self._input = model_input.name
         self._outputs = [o.name for o in self._session.get_outputs()]

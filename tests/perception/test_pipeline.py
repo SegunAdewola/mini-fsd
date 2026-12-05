@@ -4,6 +4,7 @@ The models are fakes that return a scene's truth, so these test the joining
 (scale, projection, boxes), not the models.
 """
 
+import time
 from collections.abc import Callable
 
 import numpy as np
@@ -158,3 +159,73 @@ def test_an_adjust_hook_leaves_the_box_points_alone(
     seen = see(RGB, K, rotation, translation, adjust=lambda d: d * 1.5)
     expected = pipeline.box_points([box], K, rotation, translation)
     np.testing.assert_array_equal(seen.points, expected)
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+def test_both_orders_give_the_same_output(
+    make_room: Room, make_pose: Pose, parallel: bool
+) -> None:
+    depth, floor = make_room(H, 0.1, 3.0)
+    rotation, translation = make_pose(H, 0.1)
+    box = _box("person", bottom=200.0)
+    see = pipeline.Pipeline(
+        floor=lambda rgb: floor,
+        depth=lambda rgb: 2.0 / depth + 0.3,
+        detect=lambda rgb: [box],
+        fallback=FALLBACK,
+        parallel=parallel,
+    )
+    seen = see(RGB, K, rotation, translation)
+    expected = _run(depth, floor, [box], rotation, translation)
+    np.testing.assert_array_equal(seen.floor, expected.floor)
+    np.testing.assert_array_equal(seen.metric.depth, expected.metric.depth)
+    assert seen.boxes == expected.boxes
+    np.testing.assert_array_equal(seen.points, expected.points)
+
+
+NAP = 0.2  # seconds each fake model takes
+
+
+def _slow(value: object) -> Callable[[np.ndarray], object]:
+    def model(rgb: np.ndarray) -> object:
+        time.sleep(NAP)
+        return value
+
+    return model
+
+
+def test_in_parallel_a_frame_takes_less_than_the_sum_of_the_models(
+    make_room: Room, make_pose: Pose
+) -> None:
+    depth, floor = make_room(H, 0.1, 3.0)
+    see = pipeline.Pipeline(
+        floor=_slow(floor),  # type: ignore[arg-type]
+        depth=_slow(2.0 / depth + 0.3),  # type: ignore[arg-type]
+        detect=_slow([]),  # type: ignore[arg-type]
+        fallback=FALLBACK,
+        parallel=True,
+    )
+    start = time.monotonic()
+    see(RGB, K, *make_pose(H, 0.1))
+    # Not a tight bound (CI's clock is noisy): one after another can't come
+    # in under the sum; at the same time it takes about one NAP.
+    assert time.monotonic() - start < 3 * NAP
+
+
+def test_a_model_that_raises_still_raises_out_of_the_pipeline(
+    make_room: Room, make_pose: Pose
+) -> None:
+    depth, floor = make_room(H, 0.1, 3.0)
+
+    def broken(rgb: np.ndarray) -> list[detection.Detection]:
+        raise RuntimeError("the detector broke")
+
+    see = pipeline.Pipeline(
+        floor=lambda rgb: floor,
+        depth=lambda rgb: 2.0 / depth + 0.3,
+        detect=broken,
+        fallback=FALLBACK,
+        parallel=True,
+    )
+    with pytest.raises(RuntimeError, match="the detector broke"):
+        see(RGB, K, *make_pose(H, 0.1))
