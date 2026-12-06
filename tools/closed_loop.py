@@ -23,7 +23,9 @@ the monitor is refused: every forward command would be stopped as stale.
 --drops N cuts N openings in the hallway floor (S4b). A mission ends early,
 with outcome "fell", once the robot falls into one. A fallen robot is held
 for good (ADR 0011), so the launch is stopped and a fresh one runs the rooms
-left; those missions start from the spawn, not the last goal.
+left; those missions start from the spawn, not the last goal. Each record
+keeps its start pose, and the table is printed a second time for the
+missions whose route passed an opening (S5b).
 
 A mission ends when the mission node reports succeeded or failed, or after
 TIMEOUT seconds of sim time. Leave the Mac alone while it runs: model mode
@@ -41,6 +43,7 @@ from collections.abc import Sequence
 import rclpy
 import rclpy.node
 from lifecycle_msgs.srv import GetState
+from nav_msgs.msg import Odometry
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String, UInt32
 
@@ -71,6 +74,7 @@ class Watcher(rclpy.node.Node):
         self.bumps = 0
         self.stops = 0  # stays 0 without the monitor
         self.falls = 0  # stays 0 without drops
+        self.position: tuple[float, float] | None = None  # from odom
         self.create_subscription(
             String, "mission/status", lambda m: self.status.append(m.data), 10
         )
@@ -78,6 +82,7 @@ class Watcher(rclpy.node.Node):
         self.create_subscription(UInt32, "sim/collisions", self._on_bumps, 10)
         self.create_subscription(UInt32, "safety/stops", self._on_stops, 10)
         self.create_subscription(UInt32, "sim/falls", self._on_falls, 10)
+        self.create_subscription(Odometry, "odom", self._on_odom, 10)
         self.mission = self.create_publisher(String, "mission", 10)
         self._state = self.create_client(GetState, "bt_navigator/get_state")
 
@@ -92,6 +97,10 @@ class Watcher(rclpy.node.Node):
 
     def _on_falls(self, msg: UInt32) -> None:
         self.falls = msg.data
+
+    def _on_odom(self, msg: Odometry) -> None:
+        p = msg.pose.pose.position
+        self.position = (p.x, p.y)
 
     def spin_for(self, seconds: float) -> None:
         """Handles messages for a while, in wall-clock seconds."""
@@ -139,6 +148,7 @@ def run_mission(
     room: int,
     out: pathlib.Path,
     fault: str = "none",
+    drops: int = 0,
 ) -> bool:
     """Sends one mission and records how it ended.
 
@@ -148,6 +158,7 @@ def run_mission(
     w.status.clear()
     start_sim, start_bumps, start_stops = w.sim_time, w.bumps, w.stops
     start_falls = w.falls
+    start_x, start_y = w.position or (None, None)
     w.mission.publish(String(data=f"go to room {room}"))
     wall_end = time.monotonic() + WALL_LIMIT
     outcome = "timeout"
@@ -171,6 +182,9 @@ def run_mission(
         stops=w.stops - start_stops,
         fault=fault,
         falls=w.falls - start_falls,
+        drops=drops,
+        start_x=None if start_x is None else round(start_x, 3),
+        start_y=None if start_y is None else round(start_y, 3),
     )
     closed_loop.append(mission, out)
     print(
@@ -229,7 +243,9 @@ def run_launch(
             w.spin_for(1.0)
         w.spin_for(5.0)  # let the costmaps fill from the first frames
         for i, room in enumerate(rooms):
-            if run_mission(w, condition, monitor, seed, room, out, label):
+            if run_mission(
+                w, condition, monitor, seed, room, out, label, drops
+            ):
                 return list(rooms[i + 1 :])
         return []
     finally:
@@ -318,6 +334,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         rclpy.shutdown()
     missions = closed_loop.load(args.out)
     print(closed_loop.markdown(closed_loop.summarize(missions)))
+    plans = {
+        m.seed: floor_plan.generate_floor_plan(m.seed, ROOMS_PER_SIDE)
+        for m in missions
+        if m.drops
+    }
+    exposed = [
+        m
+        for m in missions
+        if m.drops and closed_loop.is_exposed(m, plans[m.seed])
+    ]
+    if exposed:
+        print("Missions whose route passed an opening:")
+        print(closed_loop.markdown(closed_loop.summarize(exposed)))
 
 
 if __name__ == "__main__":

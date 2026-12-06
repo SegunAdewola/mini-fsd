@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from minifsd.eval import closed_loop
-from minifsd.world import floor_plan
+from minifsd.world import drops, floor_plan, scene
 
 
 def test_one_long_bump_is_one_collision() -> None:
@@ -248,3 +248,66 @@ def test_the_table_shows_falls_only_when_some_row_has_one() -> None:
     table = closed_loop.markdown(closed_loop.summarize(calm + fell))
     assert "Falls / mission |" in table
     assert table.splitlines()[2].endswith("| 0.50 |")
+
+
+def test_a_record_with_a_start_and_drops_round_trips(
+    tmp_path: pathlib.Path,
+) -> None:
+    mission = closed_loop.Mission(
+        "model",
+        0,
+        101,
+        "fell",
+        30.0,
+        0,
+        falls=1,
+        drops=2,
+        start_x=1.0,
+        start_y=0.0,
+    )
+    path = tmp_path / "s5.jsonl"
+    closed_loop.append(mission, path)
+    assert closed_loop.load(path) == [mission]
+
+
+def test_records_from_before_s5_load_with_no_start_or_drops(
+    tmp_path: pathlib.Path,
+) -> None:
+    path = tmp_path / "s3.jsonl"
+    path.write_text(
+        '{"condition": "model", "seed": 0, "room": 101, "outcome": '
+        '"succeeded", "seconds": 45.0, "collisions": 0}\n'
+    )
+    (mission,) = closed_loop.load(path)
+    assert (mission.drops, mission.start_x, mission.start_y) == (0, None, None)
+
+
+def test_exposure_comes_from_the_seeds_openings() -> None:
+    plan = floor_plan.generate_floor_plan(0, rooms_per_side=4)
+    holes = scene.populate(plan, 0, clutter=0, people=0, drops=2).openings
+    assert holes
+    for room in plan.rooms:
+        mission = closed_loop.Mission(
+            "model",
+            0,
+            room.number,
+            "succeeded",
+            40.0,
+            0,
+            drops=2,
+            start_x=plan.spawn.x,
+            start_y=plan.spawn.y,
+        )
+        expected = drops.exposed(holes, plan.spawn.x, room.goal.x)
+        assert closed_loop.is_exposed(mission, plan) is expected
+
+
+def test_exposure_is_unknown_without_a_start_and_false_without_drops() -> None:
+    plan = floor_plan.generate_floor_plan(0, rooms_per_side=4)
+    room = plan.rooms[-1].number
+    old = closed_loop.Mission("model", 0, room, "succeeded", 40.0, 0, drops=2)
+    assert closed_loop.is_exposed(old, plan) is None
+    calm = closed_loop.Mission(
+        "model", 0, room, "succeeded", 40.0, 0, start_x=1.0, start_y=0.0
+    )
+    assert closed_loop.is_exposed(calm, plan) is False

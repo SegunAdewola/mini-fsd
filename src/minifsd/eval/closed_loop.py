@@ -14,6 +14,9 @@ S4b adds drops: a mission ends early with outcome "fell" once the robot
 falls into a floor opening (ADR 0011), and records it in falls. Records
 written before S4b load with no falls.
 
+S5b records where each mission started and how many drops the world had,
+so is_exposed can tell which missions' routes passed an opening.
+
 The ROS side (tools/closed_loop.py) runs the missions and appends one
 Mission per line to a JSON lines file; summarize turns them into the
 report's table.
@@ -27,7 +30,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from minifsd.world import floor_plan
+from minifsd.world import drops as drops_lib
+from minifsd.world import floor_plan, scene
 
 OUTCOMES = ("succeeded", "failed", "timeout", "fell")
 
@@ -63,6 +67,9 @@ class Mission:
         stops: Times the monitor stopped the robot (Gate's count).
         fault: The perception fault injected for the run (F2), or "none".
         falls: Falls into a floor opening, 0 or 1 (S4b).
+        drops: Openings in the world (nav.launch.py drops:=N).
+        start_x: Where the mission started, from odom; None before S5b.
+        start_y: The same, y.
     """
 
     condition: str
@@ -76,6 +83,9 @@ class Mission:
     stops: int = 0
     fault: str = "none"  # S3's records predate it
     falls: int = 0  # F2's records predate it
+    drops: int = 0  # S4b's records predate these three
+    start_x: float | None = None
+    start_y: float | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -168,6 +178,26 @@ def pick_rooms(plan: floor_plan.FloorPlan, n: int, seed: int) -> list[int]:
         [seed, 4]
     )  # clutter uses [seed, 2], walkers [seed, 3]
     return [int(x) for x in rng.choice(numbers, size=n, replace=False)]
+
+
+def is_exposed(mission: Mission, plan: floor_plan.FloorPlan) -> bool | None:
+    """Whether the mission's route passed an opening (drops.exposed).
+
+    Args:
+        mission: The record.
+        plan: Its floor plan, built with the run's rooms per side.
+
+    Returns:
+        None for a record without a start, else whether an opening lies on
+        the hallway between the start and the goal room.
+    """
+    if mission.start_x is None:
+        return None
+    # The openings come first, from their own stream, so they don't depend
+    # on the clutter or people a run had.
+    holes = scene.populate(plan, mission.seed, 0, 0, mission.drops).openings
+    (room,) = [r for r in plan.rooms if r.number == mission.room]
+    return drops_lib.exposed(holes, mission.start_x, room.goal.x)
 
 
 def markdown(rows: Sequence[Row]) -> str:

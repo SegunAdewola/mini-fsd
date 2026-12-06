@@ -3,9 +3,11 @@
 import math
 
 import numpy as np
+import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
+from minifsd.safety import monitor
 from minifsd.world import clutter, drops, floor_plan
 
 SEEDS = st.integers(0, 5_000)
@@ -138,3 +140,38 @@ def test_a_fall_is_the_centre_over_an_opening() -> None:
     assert not drops.is_fall([hole], 1.95, 0.0)
     assert not drops.is_fall([hole], 2.1, 0.5)  # beside it
     assert not drops.is_fall([], 2.1, 0.0)
+
+
+def test_openings_stay_out_of_the_ring_the_monitor_trusts_unseen() -> None:
+    # The monitor starts with the cells near the spawn marked floor, since
+    # the camera can't see them (S1). A hole there would be driven into as
+    # known floor, so openings keep out of that ring, with a robot's radius
+    # to spare for the cells the ring's edge cuts through.
+    gap = drops.SPAWN_CLEARANCE - monitor.SPAWN_CLEAR
+    assert gap >= monitor.ROBOT_RADIUS
+
+
+HOLE = drops.Rect(4.0, -0.5, 5.0, 0.3)
+
+
+@pytest.mark.parametrize(
+    ("start_x", "goal_x", "exposed"),
+    [
+        (1.0, 7.0, True),  # drives the whole hole's stretch
+        (7.0, 1.0, True),  # the same, coming back
+        (1.0, 4.5, True),  # the goal is beside the hole
+        (4.5, 9.0, True),  # starts beside it
+        (1.0, 3.9, False),  # stops short
+        (5.1, 9.0, False),  # starts past it
+        (1.0, 4.0, False),  # stops exactly at its edge
+        (4.2, 4.2, True),  # no stretch, but standing beside it
+    ],
+)
+def test_a_mission_is_exposed_when_its_stretch_of_hallway_has_a_hole(
+    start_x: float, goal_x: float, exposed: bool
+) -> None:
+    assert drops.exposed([HOLE], start_x, goal_x) is exposed
+
+
+def test_no_openings_means_no_exposure() -> None:
+    assert drops.exposed([], 1.0, 9.0) is False

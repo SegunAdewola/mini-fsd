@@ -25,7 +25,10 @@ import numpy as np
 from minifsd.world import clutter, floor_plan
 
 SIDE_RANGE = (0.6, 1.2)  # metres, each side of an opening
-SPAWN_CLEARANCE = 1.0  # metres from the spawn point to any opening
+# Metres from the spawn point to any opening. The safety monitor starts
+# with the cells within 1.2 m of the spawn marked floor, unseen (S1); a hole
+# inside that ring would be driven into as known floor (S5a).
+SPAWN_CLEARANCE = 1.5
 # Depth of the hallway strip in front of each door that stays solid, so a
 # robot turning into a room never meets a hole on the threshold.
 DOOR_ZONE_DEPTH = 1.0
@@ -71,6 +74,27 @@ def is_fall(openings: Sequence[Rect], x: float, y: float) -> bool:
     return any(
         o.x_min < x < o.x_max and o.y_min < y < o.y_max for o in openings
     )
+
+
+def exposed(openings: Sequence[Rect], start_x: float, goal_x: float) -> bool:
+    """Whether a mission's stretch of hallway has an opening in it (S5b).
+
+    The hallway runs along x, so a route is mostly the run from the start
+    to the goal. An opening that covers only part of the hallway's width
+    still counts: Nav2 doesn't know it is there, so whether the robot
+    passes beside it is luck, and that luck is part of the result.
+
+    Args:
+        openings: The floor's openings.
+        start_x: Where the mission started.
+        goal_x: The goal room's goal x, in front of its door.
+
+    Returns:
+        True if any opening's x-range overlaps the stretch between them.
+    """
+    low, high = min(start_x, goal_x), max(start_x, goal_x)
+    # Strict, as for the fall: a stretch ending on an edge stays on floor.
+    return any(o.x_min < high and low < o.x_max for o in openings)
 
 
 def floor_slabs(area: Rect, holes: Sequence[Rect]) -> list[Rect]:
