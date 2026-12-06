@@ -760,12 +760,107 @@ the budget. The floor model is 100\,ms of it, so the next steps act on it:
 running it on fewer patches, and running the three models at once instead of
 one after another.
 
-% E6.5: the floor model at 196 x 266, 168 x 224 and 126 x 168 (266, 192 and
-% 108 patches against 391), CoreML, IoU against time; which size is kept.
-% E6.6: the three models in parallel; the stack against the slowest model.
+The floor model's head classifies each patch on its own, so it runs on any
+patch grid without retraining. E6.5 exports it at three smaller inputs,
+$196\times266$, $168\times224$ and $126\times168$ pixels, which give 266, 192
+and 108 patches against the 391 of the full $238\times322$ input. Each runs
+through CoreML at two threads and is scored on nyuv2-val, all in one session.
+The rule is E6's: keep the smallest input that loses at most 0.01 IoU.
+
+\begin{table}[t]
+\caption{E6.5: the floor model at smaller inputs, through CoreML at two
+threads, in one session. Floor IoU on nyuv2-val; p50 latency of the floor
+model alone.}
+\label{tab:e65}
+\centering
+\small
+% From the E6.5 session of 2026-12-03 (runs/harness/latency.jsonl, the
+% floor-dinov2-s-v10-coreml@<size> rows), plan log of that date.
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Input (px) & Patches & IoU & ms \\
+\midrule
+$238\times322$ (full) & 391 & 0.516 & 118 \\
+$196\times266$ & 266 & 0.515 & 74 \\
+$168\times224$ & 192 & 0.502 & 59 \\
+$126\times168$ & 108 & 0.494 & 34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Only the $196\times266$ input meets the rule (Table~\ref{tab:e65}). It loses
+0.0007 IoU and takes 74\,ms against 118 at full size, 37\% less. The two
+smaller inputs lose 0.014 and 0.022. The full-size model took 118\,ms here
+against 100 in Table~\ref{tab:e6}, on the same file. Background work on a
+laptop moves timings by that much from one session to the next, so we only
+compare sizes measured in the same session. With the floor model at 196, the
+stack takes 101\,ms at two threads, down from 126.
+
+Up to this point the three models ran one after another. They need nothing
+from each other until the depth scale is fitted, and ONNX Runtime releases
+Python's interpreter lock while a model runs, so they can run in three
+threads and be joined for the scale and the obstacle points. That only helps
+if the CoreML models do not slow each other down when they share the GPU and
+the Neural Engine. E6.6 times the whole pipeline, models and geometry, on
+100 nyuv2-val frames shrunk to the robot camera's $320\times240$, in both
+orders. The machine would not stay quiet long enough for one clean session,
+so the two orders took turns, three runs each. Run together, the stack took
+52.8, 64.7 and 51.5\,ms (p50); one after another, 93.4, 93.3 and 93.3\,ms.
+Running in parallel is 44\% faster, and its time is close to the floor
+model's alone, so sharing the hardware costs little. It is also more
+sensitive to load: the 64.7\,ms run started with a load average of 4.0.
+
+Planning E6.6 turned up a gap. The robot's perception node had never used
+E6's choices: every closed-loop run so far, including
+Table~\ref{tab:loop}, ran all three models as FP32 on the CPU at full size.
+The same timer puts that setup at 290\,ms a frame (p95 366). The node now
+runs the parallel CoreML stack, about 5.5 times faster and 2\,ms over the
+budget. CoreML also compiled the floor model for 113 to 168\,s each time
+the node started; keeping the compiled model on disk, in a folder named
+after a hash of the model file, cut a restart to about 19\,s.
+
 % E6.4: the kept stack for 10 minutes hot, and inside the closed loop with
 % the simulator, Nav2 and RViz on the same machine; cool, hot and loaded
 % p50 and p95 side by side, and the budget checked against the loaded one.
+
+\subsection{A Safety Monitor}
+\label{sec:monitor}
+
+The closed loop's worst failures came from a box that the depth model
+placed too far away once the robot was close. A check that does not depend
+on depth should catch that case: a safety monitor between Nav2 and the
+robot that lets a forward command through only if the floor ahead is
+known to be clear. It reads the floor model's mask, which held up close in
+Section~\ref{sec:loop}, where depth did not.
+
+The camera cannot see the floor it would need. It sits 0.5\,m up, level,
+with a 50$^\circ$ vertical field of view, so its lowest ray meets the floor
+1.07\,m ahead. At top speed the robot stops within about 0.4\,m, all of it
+inside that blind strip. So the monitor remembers the floor instead. It
+keeps a grid of 5\,cm cells in the odometry frame, out to 2.5\,m around the
+robot, and each cell holds its last sighting: floor, not floor, or never
+seen. Each mask is projected onto the floor and filed into the grid at the
+pose the robot had when the frame was taken, not when the mask arrived; the
+newest sighting wins, so a cell that a walker covered reads as floor again
+once the walker has gone. Forward motion is allowed only if every cell of
+the stopping path, as wide as the robot, was last seen as floor. The path
+runs for the distance the robot covers during perception's latency, plus
+its braking distance at Nav2's 3\,m/s$^2$, plus 0.1\,m. A mask older than
+0.5\,s also stops forward motion. Turning in place is always allowed, and so
+is reversing, since there is no rear camera. At start the cells within
+1.2\,m count as floor, or the robot could never move. A stop is counted once
+per blocked stretch, however long the robot waits.
+
+The design has two known holes. Anything that enters the blind strip after
+its floor was seen gets through, a walker stepping in front of the robot
+for example. And the grid needs the robot's pose with each frame, which the
+simulator gives exactly; a real robot would need odometry that is good over
+a few metres.
+
+% S3: the 20 missions with the parallel CoreML node, without and with the
+% monitor (runs/closed_loop/s3.jsonl via minifsd.eval.closed_loop): reached,
+% clean, median time, bumps and stops per mission, with M4.8's FP32 row for
+% what faster perception alone changed. F2: each fault with and without it.
 
 \subsection{Real Photos}
 \label{sec:real}
