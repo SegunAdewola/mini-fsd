@@ -243,3 +243,79 @@ def test_the_pose_found_is_never_from_after_the_time(
     else:
         assert found is not None
         assert found.x == max(t for t in kept if t <= query)
+
+
+# S4c: an opening in the floor. The robot drives straight at the near edge
+# of a hole across its path, from any angle and speed it allows; the mask
+# each frame is what the camera's geometry shows (a pixel whose floor point
+# lies over the hole sees down into it, so it is not floor).
+DT = 0.05  # seconds per command, Nav2's 20 Hz controller
+FRAME_EVERY = 2  # a mask every second command: 10 Hz perception
+HOLE_DEPTH = 0.8  # metres along x; across, wide enough for any approach
+HOLE_HALF_WIDTH = 6.0
+# Every pixel's floor point in base_link: the camera is fixed to the robot,
+# so these never change and only need moving into odom each frame.
+_V, _U = np.mgrid[0 : K.height, 0 : K.width]
+_BASE_POINTS = ground.floor_points(
+    np.stack([_U.ravel(), _V.ravel()], axis=1).astype(np.float64),
+    K,
+    ROTATION,
+    TRANSLATION,
+)
+_ON_GROUND = np.isfinite(_BASE_POINTS[:, 0])  # below the horizon
+
+
+def _mask_over_hole(pose: monitor.Pose, edge: float) -> np.ndarray:
+    """The floor mask from pose, with a hole from x = edge on in odom."""
+    floor = np.zeros(len(_BASE_POINTS), bool)
+    x, y = pose.to_odom(_BASE_POINTS[_ON_GROUND, :2]).T
+    over = (edge < x) & (x < edge + HOLE_DEPTH) & (abs(y) < HOLE_HALF_WIDTH)
+    floor[_ON_GROUND] = ~over
+    return floor.reshape(K.height, K.width)
+
+
+def _gap_to_hole(pose: monitor.Pose, edge: float) -> float:
+    """How far the robot's disc is from the hole; negative once over it."""
+    return edge - pose.x - monitor.ROBOT_RADIUS
+
+
+# Each example drives up to a few hundred commands.
+@settings(deadline=None, max_examples=25)
+@given(
+    st.floats(-60.0, 60.0),  # approach angle to the edge's normal, degrees
+    st.floats(0.1, TOP_SPEED),
+    st.floats(1.5, 2.5),  # the robot centre's distance from the edge
+)
+def test_stops_before_the_edge_of_an_opening(
+    angle: float, v: float, start: float
+) -> None:
+    yaw = math.radians(angle)
+    pose = monitor.Pose(0.0, 0.0, yaw)
+    edge = start
+    memory = monitor.FloorMemory(pose)
+    history = monitor.PoseHistory()
+    speed = v  # already driving at the asked speed
+    for step in range(2_000):
+        t = step * DT
+        history.add(t, pose)
+        if step % FRAME_EVERY == 0:
+            # The mask that arrives now was taken LATENCY ago, and is filed
+            # at the pose it was taken from (as the node does).
+            then = history.at(t - LATENCY) or pose
+            memory.see(
+                _mask_over_hole(then, edge), K, ROTATION, TRANSLATION, then
+            )
+        if _clear(memory, pose, v):
+            speed = v
+        else:  # the monitor refuses forward motion; MPPI brakes at DECEL
+            speed = max(0.0, speed - monitor.DECEL * DT)
+            if speed == 0.0:
+                break
+        pose = monitor.Pose(
+            pose.x + speed * DT * math.cos(yaw),
+            pose.y + speed * DT * math.sin(yaw),
+            yaw,
+        )
+        assert _gap_to_hole(pose, edge) > 0.0, (step, pose)
+    assert speed == 0.0  # it stopped, and not by running out of steps
+    assert _gap_to_hole(pose, edge) > 0.0
