@@ -14,7 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from minifsd.geometry import camera, frames
-from minifsd.world import floor_plan, mjcf, people, sim
+from minifsd.world import drops, floor_plan, mjcf, people, sim
 
 PLAN = floor_plan.generate_floor_plan(seed=0, rooms_per_side=2)
 TICK = 0.05  # seconds between commands
@@ -468,3 +468,55 @@ def test_what_the_robot_touches_is_named() -> None:
         assert s.robot_contacts() == len(s.robot_touching())
     finally:
         s.close()
+
+
+# S4a (ADR 0011): an opening straight ahead of the spawn (1, 0), far enough
+# out that the level camera, blind to the first 1.07 m, sees floor before it;
+# and one beside the robot's path. PLAN's hallway is at least 1.8 m wide.
+AHEAD = drops.Rect(3.0, -0.4, 3.8, 0.4)
+BESIDE = drops.Rect(1.5, 0.3, 3.5, 0.85)
+
+
+def test_driving_into_an_opening_is_a_fall_and_holds_the_robot() -> None:
+    s = sim.Sim(PLAN, openings=[AHEAD])
+    assert not s.fallen
+    _drive(s, 0.5, 0.0, 6.0)  # would reach x = 4 without the hole
+    assert s.fallen
+    held = s.pose()
+    assert held.x == pytest.approx(AHEAD.x_min, abs=0.05)
+    _drive(s, 0.5, 0.3, 1.0)  # commands do nothing once fallen
+    assert (s.pose().x, s.pose().y, s.pose().yaw) == pytest.approx(
+        (held.x, held.y, held.yaw)
+    )
+    assert s.velocity() == pytest.approx((0.0, 0.0), abs=1e-6)
+
+
+def test_driving_past_an_opening_beside_the_path_is_no_fall() -> None:
+    s = sim.Sim(PLAN, openings=[BESIDE])
+    _drive(s, 0.5, 0.0, 6.0)
+    assert not s.fallen
+    assert s.pose().x > BESIDE.x_max
+
+
+@pytest.mark.gl
+def test_the_camera_sees_no_floor_through_an_opening() -> None:
+    s = sim.Sim(PLAN, openings=[AHEAD])
+    k = s.intrinsics()
+    mask, depth = s.render_floor_mask(), s.render_depth()
+    col = round(k.cx)
+
+    def rows(x_far: float, x_near: float) -> list[int]:
+        """Image rows of the floor between two world x's, at the centre
+        column. Level camera at the spawn: the floor d metres ahead is in
+        row cy + fy * h / d."""
+        cam = PLAN.spawn.x
+        top = math.ceil(k.cy + k.fy * mjcf.CAMERA_HEIGHT / (x_far - cam))
+        bottom = math.floor(k.cy + k.fy * mjcf.CAMERA_HEIGHT / (x_near - cam))
+        return list(range(top, bottom + 1))
+
+    over_hole = rows(AHEAD.x_max - 0.1, AHEAD.x_min + 0.1)
+    before = rows(AHEAD.x_min - 0.1, PLAN.spawn.x + 1.2)
+    assert over_hole and before
+    assert not mask[over_hole, col].any()
+    assert (depth[over_hole, col] > 3.0).all()  # down to the lower floor
+    assert mask[before, col].all()

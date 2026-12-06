@@ -17,7 +17,7 @@ import numpy as np
 
 from minifsd.geometry import frames
 from minifsd.world import clutter as clutter_lib
-from minifsd.world import floor_plan, mjcf, people, signs
+from minifsd.world import drops, floor_plan, mjcf, people, signs
 
 # Stop if no command arrives for this long. teleop and Nav2 both resend
 # commands at 10 Hz or more, so 0.3 s means 3 missed messages. With the
@@ -87,6 +87,7 @@ class Sim:
         clutter: Sequence[clutter_lib.Box] = (),
         appearance: mjcf.Appearance = mjcf.DEFAULT_APPEARANCE,
         walkers: Sequence[people.Walker] = (),
+        openings: Sequence[drops.Rect] = (),
     ) -> None:
         """Builds the model and puts the robot at the plan's spawn pose.
 
@@ -96,16 +97,25 @@ class Sim:
             clutter: Boxes in the world but not in the floor plan.
             appearance: Colours and floor pattern (D3).
             walkers: People pacing the hallway (M4.7), moved on each step.
+            openings: Holes in the floor (S4a). Driving into one is a fall
+                (ADR 0011): the robot is held still from then on.
         """
         self.plan = plan
         self.clutter = tuple(clutter)
         self.appearance = appearance
         self._crowd = people.Crowd(walkers)
+        self.openings = tuple(openings)
+        slabs = (
+            drops.floor_slabs(drops.Rect(*mjcf.floor_area(plan)), self.openings)
+            if self.openings
+            else None
+        )
         self.model = mujoco.MjModel.from_xml_string(
             mjcf.build_mjcf(
-                plan, self.clutter, appearance, self._crowd.positions()
+                plan, self.clutter, appearance, self._crowd.positions(), slabs
             )
         )
+        self._fallen = False
         signs.paint(self.model, plan, appearance)  # before any renderer
         self.data = mujoco.MjData(self.model)
         spawn = self.model.key(mjcf.SPAWN_KEY).id
@@ -121,11 +131,22 @@ class Sim:
         self._w = 0.0
         self._last_command_time = -math.inf  # no command yet: stay still
         self._renderer: mujoco.Renderer | None = None
-        self._floor_geom = self.model.geom("floor").id
+        self._floor_geoms = np.array(
+            [
+                g
+                for g in range(self.model.ngeom)
+                if mjcf.is_floor_geom(self.model.geom(g).name)
+            ]
+        )
         self._camera = self.model.camera(mjcf.CAMERA).id
         # The level, forward-facing orientation from the MJCF, which
         # set_camera tilts from.
         self._level_quat = self.model.cam_quat[self._camera].copy()
+
+    @property
+    def fallen(self) -> bool:
+        """Whether the robot has driven into an opening (ADR 0011)."""
+        return self._fallen
 
     @property
     def time(self) -> float:
@@ -156,7 +177,7 @@ class Sim:
         self._move_walkers(n * self.model.opt.timestep)
         for _ in range(n):
             stale = self.time - self._last_command_time > self._watchdog_timeout
-            v, w = (0.0, 0.0) if stale else (self._v, self._w)
+            v, w = (0.0, 0.0) if stale or self._fallen else (self._v, self._w)
             # Re-aim the x/y velocity every physics step: the heading changes
             # as the robot turns, and the command is along the heading.
             yaw = float(self.data.qpos[self._qpos[2]])
@@ -164,7 +185,14 @@ class Sim:
                 self._ctrl, body_to_world(v, w, yaw), strict=True
             ):
                 self.data.ctrl[ctrl] = value
+            if self._fallen:
+                self.data.qvel[self._qvel] = 0.0  # held where it fell
             mujoco.mj_step(self.model, self.data)
+            if self.openings and not self._fallen:
+                x, y = (float(self.data.qpos[a]) for a in self._qpos[:2])
+                if drops.is_fall(self.openings, x, y):
+                    self._fallen = True
+                    self.data.qvel[self._qvel] = 0.0
 
     def robot_contacts(self) -> int:
         """How many contacts the robot has now with anything but the floor.
@@ -191,7 +219,7 @@ class Sim:
             if mine[0] == mine[1]:
                 continue  # neither geom is the robot's (or, impossibly, both)
             other = b if mine[0] else a
-            if other == self._floor_geom:
+            if other in self._floor_geoms:
                 continue
             geom = self.model.geom(other)
             names.append(geom.name or self.model.body(geom.bodyid[0]).name)
@@ -300,7 +328,7 @@ class Sim:
         Uses MuJoCo's segmentation rendering, which reports the geom behind
         every pixel, so the mask is exact.
         """
-        return np.asarray(self.render_segmentation() == self._floor_geom)
+        return np.isin(self.render_segmentation(), self._floor_geoms)
 
     def render_segmentation(
         self, groups: Sequence[int] | None = None

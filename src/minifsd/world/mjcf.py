@@ -26,8 +26,17 @@ from minifsd.world import floor_plan, signs
 
 if TYPE_CHECKING:  # clutter imports this module, so only for type hints
     from minifsd.world import clutter as clutter_lib
+    from minifsd.world import drops
 
 SPAWN_KEY = "spawn"
+# The floor geom, or with openings (S4a) the slabs floor_0, floor_1, ...
+FLOOR = "floor"
+LOWER_FLOOR = "lower_floor"
+LOWER_FLOOR_DEPTH = 3.0  # metres below the floor, seen through openings
+# Thin, because the camera sees a slab's far side face through an opening
+# and the floor mask labels that face floor. At 1 cm the band it fills is a
+# few centimetres of the hole's far edge; at 5 cm it was several rows.
+SLAB_THICKNESS = 0.01
 JOINTS = ("base_x", "base_y", "base_yaw")
 ACTUATORS = ("vel_x", "vel_y", "vel_yaw")
 CAMERA = "front_camera"
@@ -256,11 +265,65 @@ def _fmt(*values: float) -> str:
     return " ".join(repr(float(v)) for v in values)
 
 
+def floor_area(plan: floor_plan.FloorPlan) -> tuple[float, float, float, float]:
+    """(x_min, y_min, x_max, y_max) of the plain floor plane, in metres.
+
+    Slabs (S4a) cover the same area, so nothing outside the building
+    changes either.
+    """
+    return (-plan.length / 2, -plan.length, 1.5 * plan.length, plan.length)
+
+
+def is_floor_geom(name: str | None) -> bool:
+    """Whether a geom is part of the floor: the plane or one of its slabs."""
+    return name is not None and (name == FLOOR or name.startswith(FLOOR + "_"))
+
+
+def _add_floor_slabs(
+    world: ET.Element,
+    plan: floor_plan.FloorPlan,
+    slabs: Sequence["drops.Rect"],
+) -> None:
+    """The floor as slabs with their tops at z = 0, and a floor below."""
+    for i, r in enumerate(slabs):
+        ET.SubElement(
+            world,
+            "geom",
+            name=f"{FLOOR}_{i}",
+            type="box",
+            size=_fmt(
+                (r.x_max - r.x_min) / 2,
+                (r.y_max - r.y_min) / 2,
+                SLAB_THICKNESS / 2,
+            ),
+            pos=_fmt(
+                (r.x_min + r.x_max) / 2,
+                (r.y_min + r.y_max) / 2,
+                -SLAB_THICKNESS / 2,
+            ),
+            material=FLOOR_MATERIAL,
+            contype="0",
+            conaffinity="0",
+        )
+    ET.SubElement(
+        world,
+        "geom",
+        name=LOWER_FLOOR,
+        type="plane",
+        size=_fmt(plan.length, plan.length, 0.1),
+        pos=_fmt(plan.length / 2, 0, -LOWER_FLOOR_DEPTH),
+        rgba="0.35 0.35 0.35 1",
+        contype="0",
+        conaffinity="0",
+    )
+
+
 def build_mjcf(
     plan: floor_plan.FloorPlan,
     clutter: Sequence["clutter_lib.Box"] = (),
     appearance: Appearance = DEFAULT_APPEARANCE,
     people: Sequence[tuple[float, float]] = (),
+    floor_slabs: Sequence["drops.Rect"] | None = None,
 ) -> str:
     """Returns MJCF XML for the floor plan with the robot at its spawn.
 
@@ -273,6 +336,9 @@ def build_mjcf(
         people: Starting (x, y) of each walker (minifsd.world.people).
             Each is a mocap body named person_<i>: the sim moves it, and
             the robot collides with it.
+        floor_slabs: None for the plain floor plane. With openings (S4a),
+            the floor is these slabs instead (drops.floor_slabs over
+            floor_area), with a lower floor LOWER_FLOOR_DEPTH below.
 
     Returns:
         The model as an XML string, ready for mujoco.MjModel.from_xml_string.
@@ -340,17 +406,20 @@ def build_mjcf(
     )
     # The floor is only for looks: the robot has no vertical joint, so it
     # can't fall, and turning off its contacts avoids floor friction.
-    ET.SubElement(
-        world,
-        "geom",
-        name="floor",
-        type="plane",
-        size=_fmt(plan.length, plan.length, 0.1),
-        pos=_fmt(plan.length / 2, 0, 0),
-        material=FLOOR_MATERIAL,
-        contype="0",
-        conaffinity="0",
-    )
+    if floor_slabs is None:
+        ET.SubElement(
+            world,
+            "geom",
+            name=FLOOR,
+            type="plane",
+            size=_fmt(plan.length, plan.length, 0.1),
+            pos=_fmt(plan.length / 2, 0, 0),
+            material=FLOOR_MATERIAL,
+            contype="0",
+            conaffinity="0",
+        )
+    else:
+        _add_floor_slabs(world, plan, floor_slabs)
 
     glass = _glass_walls(plan, appearance.glass_share)
     for i, wall in enumerate(plan.walls):
