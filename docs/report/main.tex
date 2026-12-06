@@ -37,15 +37,15 @@ Northeastern University}}
 \section{Introduction}
 
 Mini FSD is a simulated indoor robot that navigates with one colour camera.
-All of its perception models were trained on synthetic images, and all of
-them run on an 8\,GB M1 MacBook Air. Most indoor robots measure the room with
-a laser scanner or a depth camera instead. I wanted to know how far a camera
-alone could get when its models are trained only on rendered images, and what
-that costs in accuracy and in time.
+Its perception models were trained mostly on synthetic images, and they run
+on an 8\,GB M1 MacBook Air. Most indoor robots measure the room with
+a laser scanner or a depth camera instead. I wanted to measure what a camera
+alone can do with such models, and how much accuracy it gives up to run in
+real time on a laptop.
 
-A simulator makes this possible for one person. It gives exact floor masks,
-depth and boxes for every frame it renders, which would take weeks to label
-by hand for real photos. However, models trained on renders often do worse on
+A simulator makes this possible for one person. It renders exact floor masks,
+depth and boxes with every frame. Labelling the same for real photos would
+take weeks by hand. However, models trained on renders often do worse on
 real images. For this reason I chose every model in this report on held-out
 real images, and most of the experiments measure the gap between rendered and
 real ones.
@@ -54,8 +54,8 @@ Perception gets two CPU threads and 50\,ms per frame for floor, boxes and
 depth together. Each experiment reports accuracy and latency from the same
 harness, and a model that is more accurate but too slow does not count as the
 better one. The robot runs in MuJoCo~\cite{todorov2012mujoco} under ROS~2 and
-Nav2~\cite{macenski2020marathon}, so I could also test the models while the
-robot drives.
+Nav2~\cite{macenski2020marathon}, and I also tested the models while it
+drove.
 
 The main contributions of this work are:
 \begin{itemize}
@@ -85,35 +85,35 @@ looks like one more variation. Structured domain
 randomization~\cite{prakash2019structured} keeps the variation but places
 objects where they would plausibly be. My data engine does both. Looks and
 cameras are random, while doors, signs and furniture sit where a building
-puts them. E2c shows that the randomization also has to remove shortcuts that
-a network would otherwise learn, such as texture standing in for floor.
+puts them. In E2c, models learned to use texture as a cue for floor, and the
+randomization had to remove that cue.
 
 \emph{Foundation features.} DINOv2~\cite{oquab2023dinov2} learns image
 features without labels, and its paper shows that a linear probe on the
 frozen features does well on segmentation and depth.
-DINOv3~\cite{simeoni2025dinov3} scales the recipe up. I use DINOv2 frozen in
-E2, to test whether such features carry from sim to real rooms better than a
-network fine-tuned on sim, here SegFormer~\cite{xie2021segformer}.
+DINOv3~\cite{simeoni2025dinov3} scales the recipe up. E2 tests whether frozen
+DINOv2 features carry from sim to real rooms better than
+SegFormer~\cite{xie2021segformer}, a network fine-tuned on sim.
 
 \emph{Detection.} YOLO26~\cite{jocher2026yolo26} is the current Ultralytics
 detector, built around an end-to-end head for fast CPU inference.
 RF-DETR~\cite{robinson2026rfdetr} is a real-time detection transformer on a
 DINOv2 backbone. CenterNet~\cite{zhou2019objects} treats each object as the
-peak of a heatmap at its centre; HydraNet-lite's box head uses it because it
-is simple.
+peak of a heatmap at its centre. HydraNet-lite's box head is a small
+CenterNet.
 
 \emph{Depth.} MiDaS~\cite{ranftl2022midas} trains on mixed datasets with a
 loss that ignores scale and shift, and most zero-shot depth models since then
 predict relative depth. Depth Anything V2~\cite{yang2024depthv2} trains a
 teacher on synthetic data, labels real images with it, and distils small
-students. E3b does the same at a much smaller size, after Hinton et
-al.~\cite{hinton2015distilling}. Depth Anything 3~\cite{lin2026depth3}
+students. E3b does the same at a much smaller size, using the distillation of
+Hinton et al.~\cite{hinton2015distilling}. Depth Anything 3~\cite{lin2026depth3}
 recovers geometry from any number of views; I use it on single images.
 
 \emph{Shared backbones.} Tesla's HydraNet, known only from public talks, runs
 many task heads on one backbone to save computation. Kendall
 et~al.~\cite{kendall2018multitask} weigh the tasks' losses by learned
-uncertainty. E4 asks the HydraNet question at a small scale, on a CPU budget.
+uncertainty. E4 tests the same idea with one small backbone on a CPU budget.
 
 \section{System}
 \label{sec:system}
