@@ -131,6 +131,28 @@ def test_unknown_names_are_rejected() -> None:
         list(harness.load_dataset("no-such-data"))
 
 
+def test_real_datasets_come_from_the_frozen_split(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from minifsd.data import real, real_labels
+
+    root = tmp_path / "raw"
+    for floor, name in (("floor-15", "a.png"), ("floor-14", "b.png")):
+        (root / floor).mkdir(parents=True)
+        cv2.imwrite(str(root / floor / name), np.zeros((60, 80, 3), np.uint8))
+        mask = np.zeros((60, 80), bool)
+        real_labels.save(root / floor / name, real_labels.Labels(mask, []))
+    manifest = tmp_path / "manifest.json"
+    real.write_manifest(real.freeze(root), manifest)
+    monkeypatch.setattr(harness, "REAL", root)
+    monkeypatch.setattr(harness, "REAL_MANIFEST", manifest)
+    [val] = harness.load_dataset("real-val")
+    [test] = harness.load_dataset("real-test")
+    for sample in (val, test):
+        assert sample.rgb.shape == (480, 640, 3)  # the harness's real size
+        assert sample.floor.shape == (480, 640)
+
+
 def test_input_size_is_only_for_models_that_have_one() -> None:
     with pytest.raises(ValueError):
         harness.make_candidate(
