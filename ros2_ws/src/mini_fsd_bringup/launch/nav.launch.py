@@ -8,6 +8,9 @@ pacing the hallway (M4.7). perception:=model runs the trained models on the
 camera image instead of reading the sim's exact depth (M4.6). With it,
 fault:= injects one perception fault from fault_start seconds (F1):
     ... perception:=model fault:=delay fault_start:=20 fault_delay:=0.8
+monitor:=true puts the safety monitor (S2) between Nav2 and the sim: Nav2's
+commands go to cmd_vel_nav, and the monitor passes or stops them onto
+cmd_vel. It reads the model's floor mask, so it needs perception:=model.
 
 Send a goal with RViz's "2D Goal Pose" tool, or by room number:
     ros2 topic pub --once /mission std_msgs/String "data: 'go to room 103'"
@@ -45,6 +48,9 @@ FAULT_ARGS = [
     ("fault_scale", "1.0"),
     ("fault_seed", "0"),
 ]
+# The Nav2 servers that publish cmd_vel; with the monitor on they publish to
+# cmd_vel_nav instead (behavior_server too: drive_on_heading moves forward).
+DRIVERS = ("controller_server", "behavior_server")
 # Started and kept alive by the lifecycle manager, in this order.
 NAV2_NODES = [
     ("nav2_map_server", "map_server"),
@@ -80,6 +86,38 @@ def _map_server(
             parameters=[PARAMS, SIM_TIME, {"yaml_filename": str(yaml_path)}],
         )
     ]
+
+
+def _drivers(
+    context: launch.LaunchContext,
+) -> list[launch.Action]:
+    # Runs at launch time, once monitor has a value: the remap is a plain
+    # topic name, not a substitution.
+    monitor = context.launch_configurations["monitor"] == "true"
+    topic = "cmd_vel_nav" if monitor else "cmd_vel"
+    nodes: list[launch.Action] = [
+        launch_ros.actions.Node(
+            package=package,
+            executable=executable,
+            name=executable,
+            output="screen",
+            parameters=[PARAMS, SIM_TIME],
+            remappings=[("cmd_vel", topic)],
+        )
+        for package, executable in NAV2_NODES
+        if executable in DRIVERS
+    ]
+    if monitor:
+        nodes.append(
+            launch_ros.actions.Node(
+                package="mini_fsd_safety",
+                executable="safety_monitor",
+                name="safety_monitor",
+                output="screen",
+                parameters=[SIM_TIME],
+            )
+        )
+    return nodes
 
 
 def as_int(
@@ -135,7 +173,8 @@ def generate_launch_description() -> launch.LaunchDescription:
             parameters=[PARAMS, SIM_TIME],
         )
         for package, executable in NAV2_NODES
-        if executable != "map_server"  # built in _map_server
+        # map_server is built in _map_server, the drivers in _drivers.
+        if executable != "map_server" and executable not in DRIVERS
     ]
 
     return launch.LaunchDescription(
@@ -152,6 +191,10 @@ def generate_launch_description() -> launch.LaunchDescription:
             # on the RGB image (M4.6).
             launch.actions.DeclareLaunchArgument(
                 "perception", default_value="truth"
+            ),
+            # S2: the safety monitor between Nav2 and the sim.
+            launch.actions.DeclareLaunchArgument(
+                "monitor", default_value="false"
             ),
             # F1: one perception fault, model mode only (see the node).
             *(
@@ -199,6 +242,7 @@ def generate_launch_description() -> launch.LaunchDescription:
                 ],
             ),
             *servers,
+            launch.actions.OpaqueFunction(function=_drivers),
             launch_ros.actions.Node(
                 package="nav2_lifecycle_manager",
                 executable="lifecycle_manager",

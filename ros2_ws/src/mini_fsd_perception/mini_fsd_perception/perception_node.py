@@ -11,7 +11,9 @@ sources, chosen by the `source` parameter:
   through CoreML with the floor model at 196 px, the three at the same time
   (E6.6); variant:=fp32 runs them as M4.8 did, FP32 on the CPU, in turn
   (minifsd.perception.picks). It also publishes perception/overlay, the RGB
-  frame with the floor tinted and the boxes drawn, for RViz.
+  frame with the floor tinted and the boxes drawn, for RViz, and
+  perception/floor, the floor mask (mono8, 255 on the floor) with the
+  frame's own stamp, for the safety monitor (S2).
 
 Either way the cloud goes to camera/obstacles in base_link, which the
 costmaps' obstacle layers mark. The camera's pose comes from TF and its
@@ -107,6 +109,7 @@ class PerceptionNode(rclpy.node.Node):
         if fault.kind == "delay":
             self.create_timer(DELAY_TICK, self._release_due)
         self._overlay = self.create_publisher(Image, "perception/overlay", 1)
+        self._floor = self.create_publisher(Image, "perception/floor", 1)
         self.create_subscription(
             CameraInfo, "camera/color/camera_info", self._on_info, 10
         )
@@ -231,10 +234,21 @@ class PerceptionNode(rclpy.node.Node):
             adjust=lambda depth: self._injector.depth(stamp, depth),
         )
         self._publish_cloud(header.stamp, seen.points)
+        height, width = rgb.shape[:2]
+        mask = np.where(seen.floor, 255, 0).astype(np.uint8)
+        self._floor.publish(
+            Image(
+                header=header,  # the frame's stamp: when the view was true
+                height=height,
+                width=width,
+                encoding="mono8",
+                step=width,
+                data=mask.tobytes(),
+            )
+        )
         drawn = overlay.draw_boxes(
             overlay.draw_floor(rgb, seen.floor), seen.boxes
         )
-        height, width = rgb.shape[:2]
         self._overlay.publish(
             Image(
                 header=header,

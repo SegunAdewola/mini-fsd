@@ -141,3 +141,105 @@ def test_forward_motion_needs_a_clear_path_and_a_fresh_frame(
         (v, w) if fresh else (0.0, w)
     )
     assert monitor.limit(v, w, clear=False, frame_age=age) == (0.0, w)
+
+
+FRESH = 0.05  # seconds, a frame well inside MAX_AGE
+STALE = monitor.MAX_AGE + 0.1
+
+
+def test_the_gate_passes_a_safe_command_without_a_stop() -> None:
+    gate = monitor.Gate()
+    decision = gate.check(0.3, 0.2, clear=True, frame_age=FRESH)
+    assert (decision.v, decision.w, decision.reason) == (0.3, 0.2, None)
+    assert gate.stops == 0
+
+
+@pytest.mark.parametrize(
+    ("clear", "age", "reason"),
+    [(False, FRESH, "path"), (True, STALE, "stale"), (False, STALE, "stale")],
+)
+def test_a_blocked_command_says_why(
+    clear: bool, age: float, reason: str
+) -> None:
+    # Stale wins: with an old frame, the path's state isn't known anyway.
+    decision = monitor.Gate().check(0.3, 0.2, clear=clear, frame_age=age)
+    assert (decision.v, decision.w, decision.reason) == (0.0, 0.2, reason)
+
+
+def test_a_blocked_stretch_is_one_stop() -> None:
+    gate = monitor.Gate()
+    for _ in range(5):
+        gate.check(0.3, 0.0, clear=False, frame_age=FRESH)
+    gate.check(0.0, 0.5, clear=False, frame_age=FRESH)  # turns while blocked
+    gate.check(0.3, 0.0, clear=False, frame_age=FRESH)
+    assert gate.stops == 1
+    gate.check(0.3, 0.0, clear=True, frame_age=FRESH)  # passes: stretch over
+    gate.check(0.3, 0.0, clear=True, frame_age=STALE)
+    assert gate.stops == 2
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.floats(-1.0, 1.0),
+            st.floats(-2.0, 2.0),
+            st.booleans(),
+            st.floats(0, 5),
+        ),
+        max_size=30,
+    )
+)
+def test_stops_are_the_starts_of_blocked_stretches(
+    commands: list[tuple[float, float, bool, float]],
+) -> None:
+    gate = monitor.Gate()
+    expected, blocked = 0, False
+    for v, w, clear, age in commands:
+        decision = gate.check(v, w, clear, age)
+        assert (decision.v, decision.w) == monitor.limit(v, w, clear, age)
+        if v > 0.0:  # turning and reversing neither start nor end a stretch
+            now = decision.reason is not None
+            expected += int(now and not blocked)
+            blocked = now
+        else:
+            assert decision.reason is None
+    assert gate.stops == expected
+
+
+def _history(times: list[float]) -> monitor.PoseHistory:
+    history = monitor.PoseHistory(keep=1.0)
+    for t in times:
+        history.add(t, monitor.Pose(t, 0.0, 0.0))  # x records the time
+    return history
+
+
+def test_the_pose_at_a_time_is_the_newest_at_or_before_it() -> None:
+    history = _history([10.0, 10.1, 10.2])
+    assert history.at(10.1) == monitor.Pose(10.1, 0.0, 0.0)
+    assert history.at(10.15) == monitor.Pose(10.1, 0.0, 0.0)
+    assert history.at(10.5) == monitor.Pose(10.2, 0.0, 0.0)  # newest known
+
+
+def test_no_pose_before_the_history_starts() -> None:
+    assert _history([10.0]).at(9.9) is None
+    assert _history([]).at(10.0) is None
+
+
+def test_poses_older_than_keep_are_dropped() -> None:
+    history = _history([10.0, 10.5, 11.2])
+    assert history.at(10.2) is None  # 10.0 is over 1 s older than 11.2
+    assert history.at(10.6) == monitor.Pose(10.5, 0.0, 0.0)
+
+
+@given(st.lists(st.floats(0, 100), min_size=1, max_size=40), st.floats(0, 100))
+def test_the_pose_found_is_never_from_after_the_time(
+    times: list[float], query: float
+) -> None:
+    times = sorted(times)
+    found = _history(times).at(query)
+    kept = [t for t in times if t >= times[-1] - 1.0]
+    if query < kept[0]:
+        assert found is None
+    else:
+        assert found is not None
+        assert found.x == max(t for t in kept if t <= query)

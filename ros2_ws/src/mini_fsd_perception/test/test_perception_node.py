@@ -53,11 +53,16 @@ class Camera(rclpy.node.Node):
         self.clouds: list[PointCloud2] = []
         self.ages: list[float] = []  # each cloud's age on arrival, seconds
         self.overlays: list[Image] = []
+        self.floors: list[Image] = []
+        self.sent: list[int] = []  # each frame's stamp, nanoseconds
         self.create_subscription(
             PointCloud2, "camera/obstacles", self._on_cloud, 10
         )
         self.create_subscription(
             Image, "perception/overlay", self.overlays.append, 10
+        )
+        self.create_subscription(
+            Image, "perception/floor", self.floors.append, 10
         )
         self.depth = self.create_publisher(Image, "camera/depth/image_raw", 10)
         self.info = self.create_publisher(
@@ -86,6 +91,7 @@ class Camera(rclpy.node.Node):
     def publish(self) -> None:
         # Stamped like a real camera, so a delayed frame's age shows.
         header = Header(frame_id=OPTICAL, stamp=self.get_clock().now().to_msg())
+        self.sent.append(rclpy.time.Time.from_msg(header.stamp).nanoseconds)
         info = CameraInfo(header=header, width=K.width, height=K.height)
         info.k = K.matrix.flatten().tolist()
         self.info.publish(info)
@@ -257,6 +263,28 @@ def test_a_blackout_turns_the_overlay_black(
     # The grey frame has red 128 (70 under the green floor tint, whose
     # red is 0); black has 0. Box outlines are thin, so allow 10%.
     assert np.mean(rgb[..., 0] == 0) > 0.9
+
+
+@needs_models
+def test_model_mode_publishes_the_floor_mask_with_the_frames_stamp(
+    model: Callable[..., Harness],
+) -> None:
+    # The safety monitor files each mask at the robot's pose when the frame
+    # was taken (S2), so the stamp must be the frame's, not the publish time.
+    h = model()
+    h.spin_until(lambda: bool(h.camera.floors), timeout=MODEL_TIMEOUT)
+    floor = h.camera.floors[-1]
+    assert floor.header.frame_id == OPTICAL
+    assert rclpy.time.Time.from_msg(floor.header.stamp).nanoseconds in (
+        h.camera.sent
+    )
+    assert (floor.width, floor.height, floor.encoding) == (
+        K.width,
+        K.height,
+        "mono8",
+    )
+    mask = np.frombuffer(floor.data, np.uint8)
+    assert set(np.unique(mask)) <= {0, 255}
 
 
 def test_an_unknown_variant_is_refused(h: Harness) -> None:

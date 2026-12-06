@@ -21,6 +21,7 @@ Turning in place and reversing always pass (there is no rear camera), and a
 frame older than MAX_AGE stops forward motion.
 """
 
+import bisect
 import dataclasses
 import math
 
@@ -58,6 +59,40 @@ class Pose:
         rotation = np.array([[c, -s], [s, c]])
         moved: np.ndarray = points @ rotation.T + [self.x, self.y]
         return moved
+
+
+class PoseHistory:
+    """The robot's recent poses, to file each mask where it was taken.
+
+    A mask arrives a model run after its frame, by when the robot has moved
+    on; the node looks up the pose at the frame's stamp here (S2).
+    """
+
+    def __init__(self, keep: float = 1.0) -> None:
+        """Starts empty.
+
+        Args:
+            keep: Seconds of poses to keep, counted back from the newest.
+        """
+        self.keep = keep
+        self._times: list[float] = []
+        self._poses: list[Pose] = []
+
+    def add(self, t: float, pose: Pose) -> None:
+        """Records the pose at time t (seconds), in time order."""
+        self._times.append(t)
+        self._poses.append(pose)
+        old = bisect.bisect_left(self._times, t - self.keep)
+        del self._times[:old], self._poses[:old]
+
+    def at(self, t: float) -> Pose | None:
+        """The newest pose at or before t, or None if t is before them all.
+
+        A t past the newest pose gets the newest: the robot can't have gone
+        far in the moment since.
+        """
+        i = bisect.bisect_right(self._times, t)
+        return self._poses[i - 1] if i else None
 
 
 def stopping_distance(
@@ -204,3 +239,66 @@ def limit(
     if v > 0.0 and (not clear or frame_age > max_age):
         return 0.0, w
     return v, w
+
+
+@dataclasses.dataclass(frozen=True)
+class Decision:
+    """What the monitor did with one command.
+
+    Attributes:
+        v: Forward speed let through, m/s.
+        w: Turn rate let through, rad/s.
+        reason: None if the command passed as asked; "stale" if the newest
+            frame is too old, else "path" if the stopping path isn't
+            remembered floor.
+    """
+
+    v: float
+    w: float
+    reason: str | None
+
+
+class Gate:
+    """limit() with a count of stops, for the node and S3's table.
+
+    A stop is the start of a blocked stretch: forward motion refused after
+    it was last allowed (or at the start). The stretch lasts until a forward
+    command passes, so the turns Nav2 tries while blocked don't count again;
+    one long wait is one stop, as one long scrape is one bump
+    (closed_loop.Bumps).
+    """
+
+    def __init__(self, max_age: float = MAX_AGE) -> None:
+        """Starts with no stops.
+
+        Args:
+            max_age: Seconds before a frame counts as stale.
+        """
+        self.max_age = max_age
+        self.stops = 0
+        self._blocked = False
+
+    def check(
+        self, v: float, w: float, clear: bool, frame_age: float
+    ) -> Decision:
+        """Limits one command and counts it if it starts a stop.
+
+        Args:
+            v: Forward speed asked for, m/s.
+            w: Turn rate asked for, rad/s.
+            clear: Whether the stopping path is remembered floor.
+            frame_age: Seconds since the newest floor mask was taken.
+        """
+        out_v, out_w = limit(v, w, clear, frame_age, self.max_age)
+        if v <= 0.0:
+            return Decision(out_v, out_w, None)
+        reason = None
+        if frame_age > self.max_age:
+            reason = "stale"
+        elif not clear:
+            reason = "path"
+        blocked = reason is not None
+        if blocked and not self._blocked:
+            self.stops += 1
+        self._blocked = blocked
+        return Decision(out_v, out_w, reason)

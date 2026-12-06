@@ -11,6 +11,7 @@ import pathlib
 
 import launch
 import launch.actions
+import launch.utilities
 import launch_ros.actions
 import pytest
 import yaml
@@ -41,12 +42,19 @@ def _description() -> launch.LaunchDescription:
     return _module().generate_launch_description()
 
 
-def _nodes(seed: str = "0") -> list[launch_ros.actions.Node]:
+def _nodes(
+    seed: str = "0", monitor: str = "false"
+) -> list[launch_ros.actions.Node]:
     # Nodes built at launch time (inside an OpaqueFunction) need a context
     # that holds the launch arguments.
     context = launch.LaunchContext()
     context.launch_configurations.update(
-        {"seed": seed, "rooms_per_side": "2", "rviz": "false"}
+        {
+            "seed": seed,
+            "rooms_per_side": "2",
+            "rviz": "false",
+            "monitor": monitor,
+        }
     )
     nodes = []
     for entity in _description().entities:
@@ -167,3 +175,45 @@ def test_nav_launch_adds_clutter_by_default() -> None:
     assert "clutter" in args
     (default,) = args["clutter"]  # a list of substitutions
     assert int(default.perform(launch.LaunchContext())) > 0
+
+
+def _cmd_vel(node: launch_ros.actions.Node) -> str:
+    """Where the node publishes cmd_vel (launch_ros keeps remaps private).
+
+    Each remap is stored as two tuples of substitutions, so both sides are
+    performed before comparing.
+    """
+    context = launch.LaunchContext()
+    remaps = {
+        launch.utilities.perform_substitutions(context, list(src)): (
+            launch.utilities.perform_substitutions(context, list(dst))
+        )
+        for src, dst in node._Node__remappings or []  # noqa: SLF001
+    }
+    return remaps.get("cmd_vel", "cmd_vel")
+
+
+def test_without_the_monitor_nav2_drives_the_sim_directly() -> None:
+    nodes = {n.node_executable: n for n in _nodes(monitor="false")}
+    assert "safety_monitor" not in nodes
+    for server in ("controller_server", "behavior_server"):
+        assert _cmd_vel(nodes[server]) == "cmd_vel"
+
+
+def test_with_the_monitor_nav2_drives_through_it() -> None:
+    # S2: the behaviors too, since drive_on_heading moves forward.
+    nodes = {n.node_executable: n for n in _nodes(monitor="true")}
+    assert nodes["safety_monitor"].node_package == "mini_fsd_safety"
+    for server in ("controller_server", "behavior_server"):
+        assert _cmd_vel(nodes[server]) == "cmd_vel_nav"
+
+
+def test_the_monitor_is_off_by_default() -> None:
+    # M4.8's runs and S3's runs without it keep their wiring.
+    args = {
+        e.name: e.default_value
+        for e in _description().entities
+        if isinstance(e, launch.actions.DeclareLaunchArgument)
+    }
+    (default,) = args["monitor"]
+    assert default.perform(launch.LaunchContext()) == "false"
