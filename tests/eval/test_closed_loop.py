@@ -160,3 +160,48 @@ def test_only_the_current_rooms_status_ends_a_mission(
     lines: list[str], outcome: str | None
 ) -> None:
     assert closed_loop.outcome_of(lines, 105) == outcome
+
+
+def _faulted(fault: str, outcome: str, collisions: int) -> closed_loop.Mission:
+    return closed_loop.Mission(
+        condition="model",
+        seed=0,
+        room=101,
+        outcome=outcome,
+        seconds=60.0,
+        collisions=collisions,
+        monitor=True,
+        stops=1,
+        fault=fault,
+    )
+
+
+def test_records_from_before_faults_load_with_no_fault(
+    tmp_path: pathlib.Path,
+) -> None:
+    # S3's records have monitor and stops but no fault field.
+    path = tmp_path / "s3.jsonl"
+    path.write_text(
+        '{"condition": "model", "seed": 0, "room": 101, "outcome": '
+        '"succeeded", "seconds": 45.0, "collisions": 0, "monitor": true, '
+        '"stops": 2}\n'
+    )
+    (mission,) = closed_loop.load(path)
+    assert mission.fault == "none"
+
+
+def test_each_fault_is_its_own_row() -> None:
+    records = [
+        _faulted("blackout", "failed", 0),
+        _faulted("blackout", "failed", 0),
+        _faulted("delay", "succeeded", 3),
+    ]
+    rows = {r.fault: r for r in closed_loop.summarize(records)}
+    assert set(rows) == {"blackout", "delay"}
+    assert rows["blackout"].missions == 2
+    assert rows["delay"].collisions_per_mission == 3.0
+
+
+def test_the_table_names_the_fault() -> None:
+    rows = closed_loop.summarize([_faulted("drop", "succeeded", 0)])
+    assert "| model + monitor, drop | 1 |" in closed_loop.markdown(rows)

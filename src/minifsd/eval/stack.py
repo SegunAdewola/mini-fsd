@@ -17,6 +17,7 @@ label's runs instead (R6.1):
 import argparse
 import datetime
 import json
+import math
 import pathlib
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -63,6 +64,34 @@ def time_frames(
         see(rgb)
         ms.append((time.perf_counter() - start) * 1000.0)
     return ms
+
+
+def heat(
+    see: Callable[[np.ndarray], object],
+    frames_in: Sequence[np.ndarray],
+    seconds: float,
+    every: float = 60.0,
+) -> list[float]:
+    """Runs frames back to back for `seconds`; the p50 of each stretch.
+
+    E6.4's hot state: the fanless M1 slows as it warms, so the stack runs
+    without a break first, and the p50 of each `every` seconds shows how
+    far it slowed. Frames repeat in order as often as the time allows.
+    """
+    start = time.perf_counter()
+    stretches: list[list[float]] = [
+        [] for _ in range(math.ceil(seconds / every))
+    ]
+    i = 0
+    while (now := time.perf_counter()) - start < seconds:
+        rgb = frames_in[i % len(frames_in)]
+        see(rgb)
+        took = (time.perf_counter() - now) * 1000.0
+        stretches[min(int((now - start) / every), len(stretches) - 1)].append(
+            took
+        )
+        i += 1
+    return [float(np.median(ms)) for ms in stretches if ms]
 
 
 def summary(ms: Sequence[float]) -> tuple[float, float]:
@@ -165,6 +194,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="draw the log's runs for --plot-label to this file; no timing",
     )
     parser.add_argument("--plot-label", default=PLOT_LABEL)
+    parser.add_argument(
+        "--heat",
+        type=float,
+        default=0.0,
+        help="seconds of back-to-back frames before timing (E6.4 hot)",
+    )
     args = parser.parse_args(argv)
     if args.plot:
         rows = [json.loads(line) for line in args.log.read_text().splitlines()]
@@ -175,10 +210,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     parallel = None if not args.sequential else False
     see = picks.build(args.models, args.variant, args.threads, parallel)
-    ms = time_frames(
-        lambda rgb: see(rgb, K, frames.OPTICAL_TO_BASE, TRANSLATION),
-        _frames(args.frames),
-    )
+
+    def run(rgb: np.ndarray) -> object:
+        return see(rgb, K, frames.OPTICAL_TO_BASE, TRANSLATION)
+
+    clip = _frames(args.frames)
+    heat_p50s = heat(run, clip, args.heat) if args.heat > 0 else []
+    for minute, p50 in enumerate(heat_p50s, 1):
+        print(f"  heating, minute {minute}: p50 {p50:.1f} ms", flush=True)
+    ms = time_frames(run, clip)
     p50, p95 = summary(ms)
     order = "sequential" if args.sequential else "default order"
     print(
@@ -194,6 +234,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         "frames": len(ms),
         "p50_ms": p50,
         "p95_ms": p95,
+        "heat_s": args.heat,
+        "heat_p50_ms": heat_p50s,
         "git_commit": harness.git_commit(),
         "time": datetime.datetime.now().isoformat(timespec="seconds"),
     }

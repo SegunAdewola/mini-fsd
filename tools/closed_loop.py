@@ -5,6 +5,9 @@
 
 S3 adds these flags to the first command:
     --conditions model --monitor off on --out runs/closed_loop/s3.jsonl
+F2 adds one perception fault (F1) from the start of each run, for example:
+    --conditions model --monitor off on --seeds 0 1 2 --fault delay
+    --fault-delay 0.8 --out runs/closed_loop/f2.jsonl
 
 For each perception source (truth, model) and seed, this starts
 nav.launch.py without RViz, waits for Nav2 to come up, sends the seed's
@@ -37,6 +40,7 @@ from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String, UInt32
 
 from minifsd.eval import closed_loop
+from minifsd.faults import injector
 from minifsd.world import floor_plan
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -97,6 +101,26 @@ class Watcher(rclpy.node.Node):
         return result is not None and result.current_state.label == "active"
 
 
+def fault_label(fault: injector.Fault) -> str:
+    """The fault as a record and the table show it, e.g. "delay 0.8 s"."""
+    return {
+        "none": "none",
+        "blackout": "blackout",
+        "delay": f"delay {fault.delay:g} s",
+        "drop": f"drop {fault.drop_rate:.0%}",
+        "depth_scale": f"depth x{fault.scale:g}",
+    }[fault.kind]
+
+
+def fault_args(fault: injector.Fault) -> str:
+    """nav.launch.py's arguments for the fault (F1's names)."""
+    return (
+        f" fault:={fault.kind} fault_start:={fault.start:g}"
+        f" fault_delay:={fault.delay:g} fault_drop_rate:={fault.drop_rate:g}"
+        f" fault_scale:={fault.scale:g}"
+    )
+
+
 def run_mission(
     w: Watcher,
     condition: str,
@@ -104,6 +128,7 @@ def run_mission(
     seed: int,
     room: int,
     out: pathlib.Path,
+    fault: str = "none",
 ) -> None:
     """Sends one mission and records how it ended."""
     w.status.clear()
@@ -126,6 +151,7 @@ def run_mission(
         collisions=w.bumps - start_bumps,
         monitor=monitor,
         stops=w.stops - start_stops,
+        fault=fault,
     )
     closed_loop.append(mission, out)
     print(
@@ -141,15 +167,20 @@ def run_launch(
     seed: int,
     rooms: Sequence[int],
     out: pathlib.Path,
+    fault: injector.Fault | None = None,
 ) -> None:
     """One nav.launch.py run: start, wait for Nav2, missions, stop."""
+    fault = fault or injector.Fault()
+    label = fault_label(fault)
     launch = (
         "source ros2_ws/install/setup.bash && ros2 launch mini_fsd_bringup "
         f"nav.launch.py seed:={seed} rooms_per_side:={ROOMS_PER_SIDE} "
         f"clutter:={CLUTTER} people:={PEOPLE} perception:={condition} "
         f"monitor:={str(monitor).lower()} rviz:=false"
-    )
+    ) + (fault_args(fault) if fault.kind != "none" else "")
     tag = f"{condition}{'-monitor' if monitor else ''}-{seed}"
+    if fault.kind != "none":
+        tag += "-" + label.replace(" ", "").replace("%", "pc")
     log = (out.parent / f"launch-{tag}.log").open("w")
     proc = subprocess.Popen(
         ["bash", "-c", launch],
@@ -167,7 +198,7 @@ def run_launch(
             w.spin_for(1.0)
         w.spin_for(5.0)  # let the costmaps fill from the first frames
         for room in rooms:
-            run_mission(w, condition, monitor, seed, room, out)
+            run_mission(w, condition, monitor, seed, room, out, label)
     finally:
         w.destroy_node()
         # Ctrl-C to ros2 launch only; it passes one on to each node. Sending
@@ -199,7 +230,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="run with the safety monitor off, on, or both (S3)",
     )
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
+    parser.add_argument(
+        "--fault", default="none", choices=injector.KINDS, help="F2"
+    )
+    parser.add_argument("--fault-start", type=float, default=0.0)
+    parser.add_argument("--fault-delay", type=float, default=0.0)
+    parser.add_argument("--fault-drop-rate", type=float, default=0.0)
+    parser.add_argument("--fault-scale", type=float, default=1.0)
     args = parser.parse_args(argv)
+    fault = injector.Fault(
+        kind=args.fault,
+        start=args.fault_start,
+        delay=args.fault_delay,
+        drop_rate=args.fault_drop_rate,
+        scale=args.fault_scale,
+    )
+    if fault.kind != "none" and "truth" in args.conditions:
+        parser.error("faults need perception model, not truth")
     if "on" in args.monitor and "truth" in args.conditions:
         parser.error("the monitor needs perception model, not truth")
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -213,11 +260,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                 for setting in args.monitor:
                     monitor = setting == "on"
                     print(
-                        f"{condition}, monitor {setting}, seed {seed}, "
+                        f"{condition}, monitor {setting}, "
+                        f"fault {fault_label(fault)}, seed {seed}, "
                         f"rooms {rooms}",
                         flush=True,
                     )
-                    run_launch(condition, monitor, seed, rooms, args.out)
+                    run_launch(condition, monitor, seed, rooms, args.out, fault)
     finally:
         rclpy.shutdown()
     missions = closed_loop.load(args.out)

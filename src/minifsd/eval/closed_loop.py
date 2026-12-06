@@ -57,6 +57,7 @@ class Mission:
         collisions: Bumps during the mission.
         monitor: Whether the safety monitor ran (S3).
         stops: Times the monitor stopped the robot (Gate's count).
+        fault: The perception fault injected for the run (F2), or "none".
     """
 
     condition: str
@@ -68,6 +69,7 @@ class Mission:
     # Defaults, so M4.8's records, written without them, still load.
     monitor: bool = False
     stops: int = 0
+    fault: str = "none"  # S3's records predate it
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,6 +85,7 @@ class Row:
         median_seconds: Median time of the successes; None without any.
         collisions_per_mission: Mean bumps per mission.
         stops_per_mission: Mean monitor stops; None without the monitor.
+        fault: The injected fault, or "none".
     """
 
     condition: str
@@ -93,17 +96,20 @@ class Row:
     median_seconds: float | None
     collisions_per_mission: float
     stops_per_mission: float | None
+    fault: str = "none"
 
 
 def summarize(missions: Sequence[Mission]) -> list[Row]:
-    """One row per condition and monitor setting, in first-seen order."""
-    groups = list(dict.fromkeys((m.condition, m.monitor) for m in missions))
+    """One row per condition, monitor setting and fault, in first-seen order."""
+    groups = list(
+        dict.fromkeys((m.condition, m.monitor, m.fault) for m in missions)
+    )
     rows = []
-    for condition, monitor in groups:
+    for condition, monitor, fault in groups:
         mine = [
             m
             for m in missions
-            if (m.condition, m.monitor) == (condition, monitor)
+            if (m.condition, m.monitor, m.fault) == (condition, monitor, fault)
         ]
         wins = [m for m in mine if m.outcome == "succeeded"]
         n = len(mine)
@@ -121,6 +127,7 @@ def summarize(missions: Sequence[Mission]) -> list[Row]:
                 stops_per_mission=(
                     sum(m.stops for m in mine) / n if monitor else None
                 ),
+                fault=fault,
             )
         )
     return rows
@@ -173,6 +180,8 @@ def markdown(rows: Sequence[Row]) -> str:
     for r in rows:
         median = "--" if r.median_seconds is None else f"{r.median_seconds:.0f}"
         name = f"{r.condition} + monitor" if r.monitor else r.condition
+        if r.fault != "none":
+            name += f", {r.fault}"
         line = (
             f"| {name} | {r.missions} | {r.success_rate:.0%} "
             f"| {r.clean_success_rate:.0%} | {median} "

@@ -64,3 +64,20 @@ def test_the_plot_marks_the_budget() -> None:
     xs = [np.asarray(line.get_xdata(), float) for line in ax.get_lines()]
     verticals = [float(x[0]) for x in xs if np.all(x == x[0])]
     assert 50.0 in verticals
+
+
+def test_heat_runs_frames_back_to_back_for_the_time_asked() -> None:
+    seen: list[int] = []
+
+    def see(rgb: np.ndarray) -> None:
+        seen.append(int(rgb[0, 0, 0]))
+        time.sleep(NAP)
+
+    frames = [np.full((2, 2, 3), i, np.uint8) for i in range(3)]
+    start = time.perf_counter()
+    p50s = stack.heat(see, frames, seconds=0.3, every=0.1)
+    took = time.perf_counter() - start
+    assert 0.3 <= took < 0.3 + 5 * NAP  # stops soon after the time is up
+    assert seen[:4] == [0, 1, 2, 0]  # cycles through the frames
+    assert len(p50s) == 3  # one p50 per 0.1 s stretch
+    assert all(p >= NAP * 1000 for p in p50s)
