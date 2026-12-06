@@ -23,6 +23,7 @@ def generate_launch_description() -> launch.LaunchDescription:
     rooms = launch.substitutions.LaunchConfiguration("rooms_per_side")
     clutter = launch.substitutions.LaunchConfiguration("clutter")
     people = launch.substitutions.LaunchConfiguration("people")
+    drops = launch.substitutions.LaunchConfiguration("drops")
     rviz = launch.substitutions.LaunchConfiguration("rviz")
     rviz_config = launch.substitutions.LaunchConfiguration("rviz_config")
 
@@ -51,6 +52,11 @@ def generate_launch_description() -> launch.LaunchDescription:
                 description="Walkers pacing the hallway, 0 to 2 (M4.7)",
             ),
             launch.actions.DeclareLaunchArgument(
+                "drops",
+                default_value="0",
+                description="Openings in the floor, not on the map (S4b)",
+            ),
+            launch.actions.DeclareLaunchArgument(
                 "rviz", default_value="true", description="Start RViz"
             ),
             launch.actions.DeclareLaunchArgument(
@@ -70,6 +76,7 @@ def generate_launch_description() -> launch.LaunchDescription:
                         "rooms_per_side": as_int(rooms),
                         "clutter": as_int(clutter),
                         "people": as_int(people),
+                        "drops": as_int(drops),
                     }
                 ],
             ),

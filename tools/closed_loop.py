@@ -20,6 +20,11 @@ the record format, the bump counting and the table.
 times it stopped the robot. It needs the model's floor mask, so truth with
 the monitor is refused: every forward command would be stopped as stale.
 
+--drops N cuts N openings in the hallway floor (S4b). A mission ends early,
+with outcome "fell", once the robot falls into one. A fallen robot is held
+for good (ADR 0011), so the launch is stopped and a fresh one runs the rooms
+left; those missions start from the spawn, not the last goal.
+
 A mission ends when the mission node reports succeeded or failed, or after
 TIMEOUT seconds of sim time. Leave the Mac alone while it runs: model mode
 is CPU-bound, and other work slows the robot's perception.
@@ -56,21 +61,23 @@ WALL_LIMIT = 600.0  # wall seconds per mission, if the sim itself stalls
 
 
 class Watcher(rclpy.node.Node):
-    """Listens to what a mission needs: status, sim time, bumps, stops."""
+    """Listens to what a mission needs: status, time, bumps, stops, falls."""
 
     def __init__(self) -> None:
-        """Subscribes to the status, /clock, the bump and stop counts."""
+        """Subscribes to the status, /clock and the running counts."""
         super().__init__("closed_loop")
         self.status: list[str] = []
         self.sim_time = 0.0
         self.bumps = 0
         self.stops = 0  # stays 0 without the monitor
+        self.falls = 0  # stays 0 without drops
         self.create_subscription(
             String, "mission/status", lambda m: self.status.append(m.data), 10
         )
         self.create_subscription(Clock, "clock", self._on_clock, 10)
         self.create_subscription(UInt32, "sim/collisions", self._on_bumps, 10)
         self.create_subscription(UInt32, "safety/stops", self._on_stops, 10)
+        self.create_subscription(UInt32, "sim/falls", self._on_falls, 10)
         self.mission = self.create_publisher(String, "mission", 10)
         self._state = self.create_client(GetState, "bt_navigator/get_state")
 
@@ -82,6 +89,9 @@ class Watcher(rclpy.node.Node):
 
     def _on_stops(self, msg: UInt32) -> None:
         self.stops = msg.data
+
+    def _on_falls(self, msg: UInt32) -> None:
+        self.falls = msg.data
 
     def spin_for(self, seconds: float) -> None:
         """Handles messages for a while, in wall-clock seconds."""
@@ -129,15 +139,23 @@ def run_mission(
     room: int,
     out: pathlib.Path,
     fault: str = "none",
-) -> None:
-    """Sends one mission and records how it ended."""
+) -> bool:
+    """Sends one mission and records how it ended.
+
+    Returns:
+        Whether the robot fell, which ends this launch's usefulness.
+    """
     w.status.clear()
     start_sim, start_bumps, start_stops = w.sim_time, w.bumps, w.stops
+    start_falls = w.falls
     w.mission.publish(String(data=f"go to room {room}"))
     wall_end = time.monotonic() + WALL_LIMIT
     outcome = "timeout"
     while w.sim_time - start_sim < TIMEOUT and time.monotonic() < wall_end:
         rclpy.spin_once(w, timeout_sec=0.05)
+        if w.falls > start_falls:
+            outcome = "fell"
+            break
         ended = closed_loop.outcome_of(w.status, room)
         if ended is not None:
             outcome = ended
@@ -152,6 +170,7 @@ def run_mission(
         monitor=monitor,
         stops=w.stops - start_stops,
         fault=fault,
+        falls=w.falls - start_falls,
     )
     closed_loop.append(mission, out)
     print(
@@ -159,6 +178,7 @@ def run_mission(
         f"{mission.collisions} collisions, {mission.stops} stops",
         flush=True,
     )
+    return mission.falls > 0
 
 
 def run_launch(
@@ -168,19 +188,30 @@ def run_launch(
     rooms: Sequence[int],
     out: pathlib.Path,
     fault: injector.Fault | None = None,
-) -> None:
-    """One nav.launch.py run: start, wait for Nav2, missions, stop."""
+    drops: int = 0,
+    part: int = 0,
+) -> list[int]:
+    """One nav.launch.py run: start, wait for Nav2, missions, stop.
+
+    Returns:
+        The rooms not yet run, because the robot fell; empty otherwise.
+    """
     fault = fault or injector.Fault()
     label = fault_label(fault)
     launch = (
         "source ros2_ws/install/setup.bash && ros2 launch mini_fsd_bringup "
         f"nav.launch.py seed:={seed} rooms_per_side:={ROOMS_PER_SIDE} "
-        f"clutter:={CLUTTER} people:={PEOPLE} perception:={condition} "
+        f"clutter:={CLUTTER} people:={PEOPLE} drops:={drops} "
+        f"perception:={condition} "
         f"monitor:={str(monitor).lower()} rviz:=false"
     ) + (fault_args(fault) if fault.kind != "none" else "")
     tag = f"{condition}{'-monitor' if monitor else ''}-{seed}"
     if fault.kind != "none":
         tag += "-" + label.replace(" ", "").replace("%", "pc")
+    if drops:
+        tag += f"-drops{drops}"
+    if part:  # a restart after a fall keeps the earlier log
+        tag += f"-part{part}"
     log = (out.parent / f"launch-{tag}.log").open("w")
     proc = subprocess.Popen(
         ["bash", "-c", launch],
@@ -197,8 +228,10 @@ def run_launch(
                 raise RuntimeError(f"Nav2 didn't come up; see {log.name}")
             w.spin_for(1.0)
         w.spin_for(5.0)  # let the costmaps fill from the first frames
-        for room in rooms:
-            run_mission(w, condition, monitor, seed, room, out, label)
+        for i, room in enumerate(rooms):
+            if run_mission(w, condition, monitor, seed, room, out, label):
+                return list(rooms[i + 1 :])
+        return []
     finally:
         w.destroy_node()
         # Ctrl-C to ros2 launch only; it passes one on to each node. Sending
@@ -237,6 +270,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--fault-delay", type=float, default=0.0)
     parser.add_argument("--fault-drop-rate", type=float, default=0.0)
     parser.add_argument("--fault-scale", type=float, default=1.0)
+    parser.add_argument(
+        "--drops", type=int, default=0, help="floor openings (S4b)"
+    )
     args = parser.parse_args(argv)
     fault = injector.Fault(
         kind=args.fault,
@@ -261,11 +297,23 @@ def main(argv: Sequence[str] | None = None) -> None:
                     monitor = setting == "on"
                     print(
                         f"{condition}, monitor {setting}, "
-                        f"fault {fault_label(fault)}, seed {seed}, "
-                        f"rooms {rooms}",
+                        f"fault {fault_label(fault)}, drops {args.drops}, "
+                        f"seed {seed}, rooms {rooms}",
                         flush=True,
                     )
-                    run_launch(condition, monitor, seed, rooms, args.out, fault)
+                    left, part = rooms, 0
+                    while left:
+                        left = run_launch(
+                            condition,
+                            monitor,
+                            seed,
+                            left,
+                            args.out,
+                            fault,
+                            args.drops,
+                            part,
+                        )
+                        part += 1
     finally:
         rclpy.shutdown()
     missions = closed_loop.load(args.out)

@@ -4,7 +4,8 @@
 
 clutter:=N puts N boxes in the world that are not on the map; the robot must
 see them with the camera to get around them. people:=N (0 to 2) adds walkers
-pacing the hallway (M4.7). perception:=model runs the trained models on the
+pacing the hallway (M4.7). drops:=N cuts N openings in the hallway floor,
+also off the map (S4b). perception:=model runs the trained models on the
 camera image instead of reading the sim's exact depth (M4.6). With it,
 fault:= injects one perception fault from fault_start seconds (F1):
     ... perception:=model fault:=delay fault_start:=20 fault_delay:=0.8
@@ -143,6 +144,7 @@ def generate_launch_description() -> launch.LaunchDescription:
     rooms = launch.substitutions.LaunchConfiguration("rooms_per_side")
     clutter = launch.substitutions.LaunchConfiguration("clutter")
     people = launch.substitutions.LaunchConfiguration("people")
+    drops = launch.substitutions.LaunchConfiguration("drops")
     rviz = launch.substitutions.LaunchConfiguration("rviz")
     perception = launch.substitutions.LaunchConfiguration("perception")
     fault = {
@@ -159,6 +161,7 @@ def generate_launch_description() -> launch.LaunchDescription:
             "rooms_per_side": rooms,
             "clutter": clutter,
             "people": people,
+            "drops": drops,
             "rviz": rviz,
             "rviz_config": str(SHARE / "rviz" / "nav.rviz"),
         }.items(),
@@ -186,6 +189,8 @@ def generate_launch_description() -> launch.LaunchDescription:
             # Off the map on purpose: only the camera can see these (R10).
             launch.actions.DeclareLaunchArgument("clutter", default_value="6"),
             launch.actions.DeclareLaunchArgument("people", default_value="0"),
+            # S4b: openings in the floor, also off the map.
+            launch.actions.DeclareLaunchArgument("drops", default_value="0"),
             launch.actions.DeclareLaunchArgument("rviz", default_value="true"),
             # truth: the sim's exact depth (R10); model: the ONNX models
             # on the RGB image (M4.6).

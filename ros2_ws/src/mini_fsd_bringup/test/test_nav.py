@@ -177,6 +177,17 @@ def test_nav_launch_adds_clutter_by_default() -> None:
     assert int(default.perform(launch.LaunchContext())) > 0
 
 
+def test_nav_launch_has_no_drops_unless_asked() -> None:
+    # S4b: openings change the world, so runs from before S4 keep theirs.
+    args = {
+        e.name: e.default_value
+        for e in _description().entities
+        if isinstance(e, launch.actions.DeclareLaunchArgument)
+    }
+    (default,) = args["drops"]
+    assert int(default.perform(launch.LaunchContext())) == 0
+
+
 def _cmd_vel(node: launch_ros.actions.Node) -> str:
     """Where the node publishes cmd_vel (launch_ros keeps remaps private).
 

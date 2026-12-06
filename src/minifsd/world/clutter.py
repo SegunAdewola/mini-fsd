@@ -163,6 +163,7 @@ def generate_clutter(
     rng: np.random.Generator,
     kinds: Sequence[str] = ("box",),
     surfaces: int = 0,
+    keep_off: Sequence[Box] = (),
 ) -> tuple[Box, ...]:
     """Places up to n boxes, never cutting a room off.
 
@@ -176,6 +177,9 @@ def generate_clutter(
         surfaces: How many furniture surfaces the look has
             (mjcf.Appearance.surfaces); each piece takes one at random.
             0 keeps the plain rgba.
+        keep_off: Areas no box may touch, such as floor openings (S4b).
+            They also count as blocked when checking that rooms stay
+            reachable.
 
     Returns:
         The boxes placed. Fewer than n only if a floor is too cramped to
@@ -188,6 +192,11 @@ def generate_clutter(
     floor = _Floor.of(plan)
     walls = floor.grid.occupied
     rows, cols = np.nonzero(floor.inside)
+    # Grown by a cell, because the footprints are checked only at cell
+    # centres: a box corner can't slip between them into the area.
+    kept = np.zeros_like(walls)
+    for area in keep_off:
+        kept |= covers(area, floor.xs, floor.ys, floor.grid.resolution)
     boxes: list[Box] = []
     for _ in range(n * TRIES_PER_BOX):
         if len(boxes) == n:
@@ -215,10 +224,10 @@ def generate_clutter(
                 surface=int(rng.integers(surfaces)) if surfaces else -1,
             )
         footprint = covers(box, floor.xs, floor.ys, 0.0)
-        if (footprint & walls).any() or (footprint & ~floor.inside).any():
+        if (footprint & (walls | kept | ~floor.inside)).any():
             continue
         if contains(box, plan.spawn.x, plan.spawn.y, SPAWN_CLEARANCE):
             continue
-        if _reachable(plan, floor, [*boxes, box]):
+        if _reachable(plan, floor, [*keep_off, *boxes, box]):
             boxes.append(box)
     return tuple(boxes)

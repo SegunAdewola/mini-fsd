@@ -205,3 +205,46 @@ def test_each_fault_is_its_own_row() -> None:
 def test_the_table_names_the_fault() -> None:
     rows = closed_loop.summarize([_faulted("drop", "succeeded", 0)])
     assert "| model + monitor, drop | 1 |" in closed_loop.markdown(rows)
+
+
+def test_a_fall_record_round_trips(tmp_path: pathlib.Path) -> None:
+    fell = closed_loop.Mission(
+        "model", 0, 101, "fell", 30.0, 0, monitor=False, falls=1
+    )
+    path = tmp_path / "s5.jsonl"
+    closed_loop.append(fell, path)
+    assert closed_loop.load(path) == [fell]
+
+
+def test_records_from_before_drops_load_with_no_falls(
+    tmp_path: pathlib.Path,
+) -> None:
+    # F2's records have a fault but no falls field.
+    path = tmp_path / "f2.jsonl"
+    path.write_text(
+        '{"condition": "model", "seed": 0, "room": 101, "outcome": '
+        '"timeout", "seconds": 120.0, "collisions": 0, "monitor": true, '
+        '"stops": 4, "fault": "blackout"}\n'
+    )
+    (mission,) = closed_loop.load(path)
+    assert mission.falls == 0
+
+
+def test_a_fall_is_an_outcome_and_counts_per_mission() -> None:
+    assert "fell" in closed_loop.OUTCOMES
+    records = [
+        closed_loop.Mission("model", 0, 101, "fell", 30.0, 0, falls=1),
+        closed_loop.Mission("model", 0, 102, "succeeded", 40.0, 0),
+    ]
+    (row,) = closed_loop.summarize(records)
+    assert row.falls_per_mission == 0.5
+    assert row.success_rate == 0.5
+
+
+def test_the_table_shows_falls_only_when_some_row_has_one() -> None:
+    calm = [closed_loop.Mission("model", 0, 101, "succeeded", 40.0, 0)]
+    assert "Falls" not in closed_loop.markdown(closed_loop.summarize(calm))
+    fell = [closed_loop.Mission("model", 0, 101, "fell", 30.0, 0, falls=1)]
+    table = closed_loop.markdown(closed_loop.summarize(calm + fell))
+    assert "Falls / mission |" in table
+    assert table.splitlines()[2].endswith("| 0.50 |")

@@ -44,6 +44,7 @@ class Probe(rclpy.node.Node):
         self.depth: list[Image] = []
         self.info: list[CameraInfo] = []
         self.collisions: list[UInt32] = []
+        self.falls: list[UInt32] = []
         self.create_subscription(Odometry, "odom", self.odom.append, 10)
         self.create_subscription(Clock, "clock", self.clock.append, 10)
         self.create_subscription(
@@ -58,6 +59,7 @@ class Probe(rclpy.node.Node):
         self.create_subscription(
             UInt32, "sim/collisions", self.collisions.append, 10
         )
+        self.create_subscription(UInt32, "sim/falls", self.falls.append, 10)
         self.cmd_vel = self.create_publisher(Twist, "cmd_vel", 10)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -233,3 +235,28 @@ def test_driving_into_a_wall_counts_a_collision() -> None:
         probe.destroy_node()
     finally:
         rclpy.shutdown()
+
+
+def test_drops_parameter_puts_openings_in_the_world() -> None:
+    rclpy.init()
+    try:
+        node = sim_node.SimNode(
+            parameter_overrides=[
+                rclpy.parameter.Parameter("clutter", value=6),
+                rclpy.parameter.Parameter("drops", value=2),
+            ]
+        )
+        assert len(node.openings) == 2
+        no_drops = sim_node.SimNode(
+            parameter_overrides=[rclpy.parameter.Parameter("clutter", value=6)]
+        )
+        assert no_drops.openings == ()
+        node.destroy_node()
+        no_drops.destroy_node()
+    finally:
+        rclpy.shutdown()
+
+
+def test_falls_start_at_zero(h: Harness) -> None:
+    h.spin_until(lambda: bool(h.probe.falls))
+    assert h.probe.falls[-1].data == 0

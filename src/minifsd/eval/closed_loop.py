@@ -10,6 +10,10 @@ S3 adds the safety monitor (S2): a mission records whether it ran and how
 many times it stopped the robot, and the table gives monitored runs their
 own row. Records written before S3 load with the monitor off.
 
+S4b adds drops: a mission ends early with outcome "fell" once the robot
+falls into a floor opening (ADR 0011), and records it in falls. Records
+written before S4b load with no falls.
+
 The ROS side (tools/closed_loop.py) runs the missions and appends one
 Mission per line to a JSON lines file; summarize turns them into the
 report's table.
@@ -25,7 +29,7 @@ import numpy as np
 
 from minifsd.world import floor_plan
 
-OUTCOMES = ("succeeded", "failed", "timeout")
+OUTCOMES = ("succeeded", "failed", "timeout", "fell")
 
 
 class Bumps:
@@ -58,6 +62,7 @@ class Mission:
         monitor: Whether the safety monitor ran (S3).
         stops: Times the monitor stopped the robot (Gate's count).
         fault: The perception fault injected for the run (F2), or "none".
+        falls: Falls into a floor opening, 0 or 1 (S4b).
     """
 
     condition: str
@@ -70,6 +75,7 @@ class Mission:
     monitor: bool = False
     stops: int = 0
     fault: str = "none"  # S3's records predate it
+    falls: int = 0  # F2's records predate it
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,6 +92,7 @@ class Row:
         collisions_per_mission: Mean bumps per mission.
         stops_per_mission: Mean monitor stops; None without the monitor.
         fault: The injected fault, or "none".
+        falls_per_mission: Mean falls into an opening.
     """
 
     condition: str
@@ -97,6 +104,7 @@ class Row:
     collisions_per_mission: float
     stops_per_mission: float | None
     fault: str = "none"
+    falls_per_mission: float = 0.0
 
 
 def summarize(missions: Sequence[Mission]) -> list[Row]:
@@ -128,6 +136,7 @@ def summarize(missions: Sequence[Mission]) -> list[Row]:
                     sum(m.stops for m in mine) / n if monitor else None
                 ),
                 fault=fault,
+                falls_per_mission=sum(m.falls for m in mine) / n,
             )
         )
     return rows
@@ -164,10 +173,11 @@ def pick_rooms(plan: floor_plan.FloorPlan, n: int, seed: int) -> list[int]:
 def markdown(rows: Sequence[Row]) -> str:
     """The table as Markdown, for the terminal and the plan log.
 
-    A Stops column appears only if some row ran the monitor, so M4.8's
-    table keeps its shape.
+    A Stops column appears only if some row ran the monitor, and a Falls
+    column only if some row has a fall, so older tables keep their shape.
     """
     stops = any(r.monitor for r in rows)
+    falls = any(r.falls_per_mission for r in rows)
     header = (
         "| Condition | Missions | Success | Clean success | Median s "
         "| Collisions / mission |"
@@ -175,6 +185,9 @@ def markdown(rows: Sequence[Row]) -> str:
     rule = "|---|---|---|---|---|---|"
     if stops:
         header += " Stops / mission |"
+        rule += "---|"
+    if falls:
+        header += " Falls / mission |"
         rule += "---|"
     lines = [header, rule]
     for r in rows:
@@ -190,6 +203,8 @@ def markdown(rows: Sequence[Row]) -> str:
         if stops:
             per = r.stops_per_mission
             line += " -- |" if per is None else f" {per:.2f} |"
+        if falls:
+            line += f" {r.falls_per_mission:.2f} |"
         lines.append(line)
     return "\n".join(lines) + "\n"
 

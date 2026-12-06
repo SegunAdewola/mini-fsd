@@ -8,6 +8,8 @@ between Sim and ROS messages:
   odom -> base_link transform, and the camera topics.
 - /sim/collisions (UInt32): running count of the robot's bumps into
   anything but the floor (minifsd.eval.closed_loop.Bumps, M4.8).
+- /sim/falls (UInt32): running count of falls into a floor opening, 0 or
+  1, since a fallen robot is held for good (ADR 0011, S4b).
 - At start-up, /tf_static gets base_link -> camera_link -> camera_optical_frame.
 
 This node owns simulation time. Its own timer runs on the wall clock, since
@@ -37,8 +39,7 @@ from std_msgs.msg import Header, UInt32
 
 from minifsd.eval import closed_loop
 from minifsd.geometry import frames
-from minifsd.world import clutter as clutter_lib
-from minifsd.world import floor_plan, mjcf, people, sim
+from minifsd.world import floor_plan, mjcf, scene, sim
 
 # Frame names (REP 105). Nav2, RViz and the bringup config use these.
 ODOM_FRAME = "odom"
@@ -87,19 +88,25 @@ class SimNode(rclpy.node.Node):
         n_clutter = self.declare_parameter("clutter", 0).value
         # Walkers pacing the hallway, 0 to 2 (minifsd.world.people).
         n_people = self.declare_parameter("people", 0).value
+        # Openings in the floor, also off the map (minifsd.world.drops).
+        n_drops = self.declare_parameter("drops", 0).value
         rate_hz = self.declare_parameter("rate_hz", 20.0).value
         self._dt = 1.0 / rate_hz
 
         plan = floor_plan.generate_floor_plan(seed, rooms_per_side=rooms)
         # Seeded from the floor plan's seed, so a rerun is the same world.
-        self.clutter = clutter_lib.generate_clutter(
-            plan, n_clutter, np.random.default_rng([seed, 2])
+        world = scene.populate(
+            plan, seed, clutter=n_clutter, people=n_people, drops=n_drops
         )
-        # Their own random stream, so adding people leaves the boxes alone.
-        self.walkers = people.generate_walkers(
-            plan, np.random.default_rng([seed, 3]), n_people, self.clutter
+        self.openings = world.openings
+        self.clutter = world.clutter
+        self.walkers = world.walkers
+        self._sim = sim.Sim(
+            plan,
+            clutter=self.clutter,
+            walkers=self.walkers,
+            openings=self.openings,
         )
-        self._sim = sim.Sim(plan, clutter=self.clutter, walkers=self.walkers)
         self._intrinsics = frames.intrinsics_from_fovy(
             mjcf.IMAGE_WIDTH, mjcf.IMAGE_HEIGHT, mjcf.FOVY_DEG
         )
@@ -108,9 +115,11 @@ class SimNode(rclpy.node.Node):
         self._odom_pub = self.create_publisher(Odometry, "odom", 10)
         # Running count of bumps into anything but the floor (M4.8).
         self._bumps = closed_loop.Bumps()
+        self._fall_logged = False
         self._collisions_pub = self.create_publisher(
             UInt32, "sim/collisions", 10
         )
+        self._falls_pub = self.create_publisher(UInt32, "sim/falls", 10)
         self._rgb_pub = self.create_publisher(
             Image, "camera/color/image_raw", 10
         )
@@ -132,6 +141,7 @@ class SimNode(rclpy.node.Node):
         self.get_logger().info(
             f"floor plan seed {seed}, {rooms} rooms per side, "
             f"{len(self.clutter)} clutter boxes, {len(self.walkers)} people, "
+            f"{len(self.openings)} openings, "
             f"{rate_hz} Hz"
         )
 
@@ -151,6 +161,14 @@ class SimNode(rclpy.node.Node):
                 f"{', '.join(sorted(set(touching)))}"
             )
         self._collisions_pub.publish(UInt32(data=self._bumps.total))
+        if self._sim.fallen and not self._fall_logged:
+            self._fall_logged = True
+            pose = self._sim.pose()
+            self.get_logger().info(
+                f"fell into an opening at t={self._sim.time:.1f} s, "
+                f"({pose.x:.2f}, {pose.y:.2f})"
+            )
+        self._falls_pub.publish(UInt32(data=int(self._sim.fallen)))
         stamp = _stamp(self._sim.time)
         self._clock_pub.publish(Clock(clock=stamp))
         self._publish_odom(stamp)
