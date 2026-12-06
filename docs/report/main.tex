@@ -802,13 +802,22 @@ $126\times168$ & 108 & 0.494 & 34 \\
 \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/stack.pdf}
+\caption{The whole perception stack's time per frame on the M1 at two
+threads, 100 nyuv2-val frames at $320\times240$. Each dot is one run's p50,
+and its line ends at that run's p95.}
+\label{fig:stack}
+\end{figure}
+
 Running the three models in parallel cut the stack's time from 93\,ms to
 52\,ms (p50). The models need nothing from each other until the depth scale is
 fitted, and ONNX Runtime releases Python's interpreter lock while a model
 runs, so three threads can run them at once. I timed the whole pipeline,
 models and geometry, on 100 nyuv2-val frames at the robot camera's
-$320\times240$. Background load would not stay low for a full session, so the
-two orders alternated three times. The parallel runs took 52.8, 64.7 and
+$320\times240$ (Figure~\ref{fig:stack}). Background load would not stay low
+for a full session, so the two orders alternated three times. The parallel runs took 52.8, 64.7 and
 51.5\,ms and the sequential runs 93.4, 93.3 and 93.3\,ms. The slow parallel
 run started at a load average of 4.0, while the sequential runs barely moved,
 which suggests that the parallel stack suffers more from other work on the

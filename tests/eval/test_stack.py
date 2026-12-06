@@ -27,3 +27,40 @@ def test_the_summary_gives_p50_and_p95() -> None:
     p50, p95 = stack.summary([float(i) for i in range(1, 101)])
     assert p50 == 50.5
     assert 95.0 <= p95 <= 96.0
+
+
+def _row(variant: str, parallel: bool, p50: float) -> dict[str, object]:
+    return {
+        "variant": variant,
+        "parallel": parallel,
+        "label": "e6.6-alternating",
+        "p50_ms": p50,
+        "p95_ms": p50 * 1.1,
+    }
+
+
+RUNS = [
+    _row("fp32", False, 290.0),
+    _row("picked", True, 52.8),
+    _row("picked", False, 93.4),
+    _row("picked", True, 64.7),
+]
+
+
+def test_the_plot_has_one_row_per_setup() -> None:
+    ax = stack.plot(RUNS).axes[0]
+    labels = [t.get_text() for t in ax.get_yticklabels()]
+    assert sorted(labels) == sorted(stack.SETUP_NAMES.values())
+
+
+def test_the_plot_has_one_dot_per_run() -> None:
+    ax = stack.plot(RUNS).axes[0]
+    dots = sum(np.asarray(c.get_offsets()).shape[0] for c in ax.collections)
+    assert dots == len(RUNS)
+
+
+def test_the_plot_marks_the_budget() -> None:
+    ax = stack.plot(RUNS, budget_ms=50.0).axes[0]
+    xs = [np.asarray(line.get_xdata(), float) for line in ax.get_lines()]
+    verticals = [float(x[0]) for x in xs if np.all(x == x[0])]
+    assert 50.0 in verticals
