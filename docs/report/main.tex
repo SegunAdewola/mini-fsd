@@ -494,13 +494,13 @@ my runtime, but the trained model is still under AGPL-3.0.
 \subsection{Depth Estimation}
 \label{sec:e3}
 
-Depth feeds the costmap: each pixel with a depth becomes a point in front of
-the robot, and points above the floor become obstacles. I first compared two
-zero-shot models as they come. \emph{Depth Anything
-V2-Small}~\cite{yang2024depthv2} runs at its training resolution, a 518\,px
-short side. \emph{Depth Anything 3-Small}~\cite{lin2026depth3} needs
-libraries that clash with the rest of my environment, so it ran once on a GPU
-and the harness looks its predictions up by image.
+The depth model gives the costmap its obstacles. Each pixel's depth places a
+point in front of the robot, and any point above the floor marks an obstacle. I
+first compared two zero-shot models without retraining them. \emph{Depth
+Anything V2-Small}~\cite{yang2024depthv2} runs at its training resolution, with
+a 518\,px short side. \emph{Depth Anything 3-Small}~\cite{lin2026depth3} needs
+libraries that clash with the rest of my environment, so I ran it once on a GPU
+and saved its predictions for the harness to read.
 
 \begin{table*}[t]
 \caption{Depth. $\delta_1$ and AbsRel on 200 held-out NYUv2 images with
@@ -516,49 +516,59 @@ against latency.}
 \input{tables/e3.tex}
 \end{table*}
 
-V2-Small was the better of the two on real rooms (Table~\ref{tab:e3}), with
-AbsRel 0.062 against 0.078 fitted per image and 0.234 against 0.258 with the
-global fit. On sim the global fit favoured Depth Anything 3, but I pick on
-nyuv2-val, so V2-Small stayed. Note that the error depended far more on how
-the scale was fitted than on the model. Fitted per image, V2-Small was off by
-about 6\% on average. With one scale and shift for all images its error was
-nearly four times larger, because the scale of relative depth drifts from one
-image to the next. A deployed robot has only the global fit unless it recovers
-scale another way, for example from the camera's known height above the floor.
-The closed loop does that (Section~\ref{sec:loop}).
+V2-Small did better on real rooms (Table~\ref{tab:e3}), with an AbsRel of 0.062
+against 0.078 when the scale is fitted per image, and 0.234 against 0.258 with
+the global fit. Depth Anything 3 did better on sim with the global fit, but I
+choose models on nyuv2-val, so V2-Small stayed. How the scale was fitted
+mattered far more than which model was used. Fitted per image, V2-Small was off
+by about 6\% on average. With one scale and shift for every image its error was
+nearly four times larger, because the scale of relative depth changes from
+image to image. A robot cannot fit each image against ground truth, but it can
+recover the scale from something it knows, such as the camera's height above
+the floor. The closed loop does this on every frame (Section~\ref{sec:loop}).
 
-V2-Small took 841\,ms per image on the M1, so I distilled it into a small
-student. The student is SegFormer-B0 with one output channel at
-$160\times120$, a quarter of the pixels that SegFormer used for floor. It learns from v10's exact depth and
-from V2-Small's predictions on 495 NYUv2 training images, with no human depth
-labels, under the scale-and-shift invariant loss of
-MiDaS~\cite{ranftl2022midas}. My first version aligned each prediction to its
-target by least squares instead. That fit accepts a negative scale, so the
-loss could not tell disparity from its inverse, and on 118 of 120 real images
-the first student gave larger values to farther points. The harness's own fit
-hid this, since it too can flip the sign. MiDaS's loss shifts each map by its
-median and divides by its mean absolute deviation, which keeps the sign.
+\begin{figure}[t]
+\centering
+\input{figures/distill.tex}
+\caption{Distilling depth. The frozen teacher labels real images, and the
+simulator gives exact depth for synthetic ones. The student sees both sets of
+images, and only it trains.}
+\label{fig:distill}
+\end{figure}
 
-With the global fit, the one the robot can use, the student came close to its
+At 841\,ms per image on the M1, V2-Small was far too slow for the robot, so I
+distilled it into a SegFormer-B0 student with one output channel at
+$160\times120$, a quarter of the floor model's pixels. The student learns from
+v10's exact depth and from V2-Small's predictions on 495 NYUv2 training images,
+so no human depth labels are involved. It trains with the scale-and-shift
+invariant loss of MiDaS~\cite{ranftl2022midas} (Figure~\ref{fig:distill}). My first version aligned each
+prediction to its target by plain least squares instead, which allows a
+negative scale. The loss then could not tell disparity from its inverse, and on
+118 of 120 real images the first student gave larger values to farther points.
+The harness missed this because its own least-squares fit can flip the sign in
+the same way. The MiDaS loss subtracts each map's median and divides by its
+mean absolute deviation, which is always positive, so the sign survives.
+
+With the global fit, the one a robot can use, the student came close to its
 teacher: $\delta_1$ 0.561 against 0.573 and AbsRel 0.242 against 0.234, in
-86\,ms instead of 841. Fitted per image it fell further behind (AbsRel 0.137
-against 0.062), so its maps are less accurate in shape. That shape error is
-small next to the scale error that both models carry without a per-image fit.
-On sim the student beat its teacher (per-image $\delta_1$ 0.942 against
-0.877), as expected after training on v10's exact depth. I picked it for
-depth. It runs at ten times the teacher's speed but is still over the budget
-on its own.
+86\,ms instead of 841. With a per-image fit the gap widened (AbsRel 0.137
+against 0.062), so the student's maps have a worse shape. That shape error is
+still small next to the scale error that both models carry without a per-image
+fit. On sim the student beat its teacher (per-image $\delta_1$ 0.942 against
+0.877), which is no surprise after training on v10's exact depth. I picked the
+student. It is ten times faster than V2-Small, but at 86\,ms it is still over
+the 50\,ms budget by itself.
 
 \subsection{A Shared Backbone}
 \label{sec:e4}
 
 The robot runs three perception models on every frame. I tested whether one
 backbone with a head per task could replace them, the layout Tesla calls a
-HydraNet. \emph{HydraNet-lite} keeps the frozen DINOv2-S of Section~\ref{sec:e2} and runs it once per
-image. The floor head is the same linear probe. A shared neck (a
-$1\times1$ convolution to 256 channels, upsampled to stride 7, then a
-$3\times3$ convolution) feeds the other two heads. Depth is one $1\times1$
-convolution to log depth, and boxes use CenterNet's
+HydraNet. \emph{HydraNet-lite} keeps the frozen DINOv2-S of
+Section~\ref{sec:e2} and runs it once per image. The floor head is the same
+linear probe. The other two heads share a neck (a $1\times1$ convolution to 256
+channels, upsampled to stride 7, then a $3\times3$ convolution). Depth is one
+$1\times1$ convolution to log depth, and boxes use CenterNet's
 heads~\cite{zhou2019objects}, a heatmap per class plus box size and centre
 offset. Figure~\ref{fig:hydra} shows the layout.
 
@@ -605,28 +615,28 @@ All three & p50 ms & 96 & 942 \\
 \end{tabular}
 \end{table}
 
-The floor head nearly matched its specialist, and the other two heads fell
-well short of theirs (Table~\ref{tab:e4}). The specialists are DINOv2-S for
-floor, YOLO26n for boxes and Depth Anything V2-Small for depth. The shared
-floor head lost 0.017 IoU on real rooms and nothing on sim, which is expected,
-since it is the same probe on the same frozen features. Boxes reached 0.646
-mAP on sim against YOLO26n's 0.933, and the gap was widest on the small
-classes, doors (0.566 AP) and signs (0.723). This is because a frozen ViT sees
-the image as 14\,px patches and my neck only upsamples that grid to stride 7,
-while YOLO26n trains its whole network for boxes at several scales. The depth
-comparison is unequal, since Depth Anything V2 was trained on millions of
-images and my head is one convolution trained on sim depth. Its per-image
-AbsRel of 0.180 is about three times the specialist's.
+The floor head nearly matched its specialist, but the other two heads fell well
+short of theirs (Table~\ref{tab:e4}). The specialists are DINOv2-S for floor,
+YOLO26n for boxes and Depth Anything V2-Small for depth. The floor head is the
+same probe on the same frozen features, and it lost only 0.017 IoU on real
+rooms and nothing on sim. Boxes reached 0.646 mAP on sim against YOLO26n's
+0.933, and the gap was widest on doors (0.566 AP) and signs (0.723). A likely
+reason is resolution: a frozen ViT sees the image as 14\,px patches, my neck
+only upsamples that grid to stride 7, and YOLO26n trains its whole network for
+boxes at several scales. The depth comparison is not a fair one, since Depth
+Anything V2 was trained on millions of images and my head is a single
+convolution trained on sim depth. Its per-image AbsRel of 0.180 is about three
+times the specialist's.
 
 HydraNet-lite ran all three heads in 96\,ms, only 16\,ms more than the DINOv2
 floor model alone, because the backbone is most of the cost and runs once. The
-three specialists took 942\,ms, almost all of it Depth Anything V2. With the distilled
-student for depth they took 187\,ms, still twice HydraNet-lite's time, and
-neither setup met the 50\,ms budget. I did not try the two changes most likely
-to close the accuracy gap: unfreezing the backbone's last blocks, and learning
-the task weights as Kendall et al.\ do~\cite{kendall2018multitask}. As it
-stands, the shared model gives up too much on boxes and depth to replace the
-specialists.
+three specialists took 942\,ms, almost all of it Depth Anything V2. With the
+distilled student for depth they took 187\,ms, still twice HydraNet-lite's
+time, and neither setup met the 50\,ms budget. I did not try the two changes
+most likely to close the accuracy gap: unfreezing the backbone's last blocks,
+and learning the task weights as
+Kendall et al.\ do~\cite{kendall2018multitask}. As it stands, the shared model gives up too
+much on boxes and depth to replace the specialists.
 
 \subsection{Closed-Loop Navigation}
 \label{sec:loop}
@@ -822,7 +832,8 @@ last seen as floor. It sits between Nav2 and the robot and reads the floor
 mask, which stayed accurate at close range in Section~\ref{sec:loop} when
 depth did not.
 
-The camera cannot see the stopping path. It sits 0.5\,m up, level, with a
+The camera cannot see the stopping path (Figure~\ref{fig:monitor}). It sits
+0.5\,m up, level, with a
 50$^\circ$ vertical field of view, so its lowest ray meets the floor 1.07\,m
 ahead, while at top speed the robot stops within about 0.4\,m. The monitor
 therefore keeps a memory, a grid of 5\,cm cells in the odometry frame out to
@@ -834,6 +845,18 @@ perception's latency, plus the braking distance at 3\,m/s$^2$, plus 0.1\,m. A
 mask older than 0.5\,s also stops the robot. Turning and reversing always
 pass. At start the cells within 1.2\,m count as floor, so that the robot can
 move at all. A stop counts once per blocked stretch, however long it lasts.
+
+\begin{figure}[t]
+\centering
+\input{figures/monitor.tex}
+\caption{The safety monitor. (a) The level camera first sees the floor
+1.07\,m ahead, beyond the robot's stopping distance. (b) Top view: each grid
+cell keeps its last sighting: floor (blue), not floor (grey) or unseen
+(white). The strip in front of the robot was seen by a frame taken 0.8\,m
+earlier (dashed). The monitor passes a forward command only
+if every cell of the checked path is floor.}
+\label{fig:monitor}
+\end{figure}
 
 The monitor misses anything that enters the blind strip after its floor was
 seen, such as a walker who steps in front of the robot. It also needs an

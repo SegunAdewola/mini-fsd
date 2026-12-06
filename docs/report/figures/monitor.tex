@@ -1,0 +1,70 @@
+% The safety monitor's geometry (Section VI-G). Numbers from
+% minifsd.world.mjcf (camera 0.5 m up, level, 50 deg vertical, 320 x 240)
+% and minifsd.safety.monitor (5 cm cells, 2.5 m reach). The horizontal half
+% angle is atan(tan 25 deg * 4/3), so the floor seen at distance d is
+% 0.622 d wide on each side. Distances in metres from the robot's centre.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=4pt]},
+    lbl/.style={font=\scriptsize, inner sep=1pt},
+    dim/.style={<->, black!70, thin},
+  ]
+  % (a) Side view, 2.6 cm per metre.
+  \begin{scope}[x=2.6cm, y=2.6cm]
+    \fill[red!25] (0, 0) rectangle (1.072, -0.05);
+    \draw[thick] (-0.35, 0) -- (2.6, 0);
+    % Robot: 0.4 m across, 0.3 m tall, camera on a mast at 0.5 m.
+    \draw[fill=black!15] (-0.2, 0) rectangle (0.2, 0.3);
+    \draw (0, 0.3) -- (0, 0.5);
+    \fill (0, 0.5) circle (0.025);
+    % Field of view: 25 degrees above and below level.
+    \fill[blue!8] (0, 0.5) -- (1.072, 0) -- (2.6, 0) -- (2.6, 1.0)
+      -- (1.072, 1.0) -- cycle;
+    \draw[black!60] (0, 0.5) -- (1.072, 0);
+    \draw[black!60] (0, 0.5) -- (1.072, 1.0);
+    \draw[black!40, dashed] (0, 0.5) -- (1.2, 0.5);
+    \draw[black!60] (0.35, 0.5) arc[start angle=0, end angle=-25,
+      radius=0.35];
+    \node[lbl, anchor=west] at (0.36, 0.43) {$25^\circ$};
+    \draw[dim] (-0.28, 0) -- node[lbl, left] {0.5\,m} (-0.28, 0.5);
+    % Ground distances below the floor line.
+    \draw[dim] (0, -0.12) -- node[lbl, below] {unseen, 1.07\,m}
+      (1.072, -0.12);
+    \draw[dim] (0, -0.32) -- (0.4, -0.32) node[lbl, right]
+      {stops within 0.4\,m};
+    \node[lbl, anchor=west] at (1.6, 0.25) {camera's view};
+    \node[font=\footnotesize\bfseries, anchor=north west] at (-0.35, 1.0)
+      {(a)};
+  \end{scope}
+
+  % (b) Top view, 2.2 cm per metre, the robot driving to the right.
+  \begin{scope}[shift={(0, -3.75)}, x=2.2cm, y=2.2cm]
+    \clip (-1.1, -0.85) rectangle (2.6, 0.85);
+    % Floor seen in an earlier frame, from 0.8 m back (dashed outline),
+    % and in the current one.
+    \fill[blue!15] (0.272, 0.667) -- (1.7, 1.555) -- (1.7, -1.555)
+      -- (0.272, -0.667) -- cycle;
+    \fill[blue!15] (1.072, 0.667) -- (2.5, 1.555) -- (2.5, -1.555)
+      -- (1.072, -0.667) -- cycle;
+    \draw[blue!60!black, dashed] (0.272, 0.667) -- (1.7, 1.555)
+      -- (1.7, -1.555) -- (0.272, -0.667) -- cycle;
+    \draw[blue!60!black] (1.072, 0.667) -- (2.5, 1.555)
+      -- (2.5, -1.555) -- (1.072, -0.667) -- cycle;
+    % A box seen as not floor.
+    \fill[black!45] (1.5, 0.35) rectangle (1.8, 0.65);
+    % The memory grid, drawn at 10 cm (the real cells are 5 cm).
+    \draw[black!12, step=0.1] (-1.1, -0.85) grid (2.6, 0.85);
+    % The checked path: as wide as the robot, as long as the stopping
+    % distance.
+    \draw[red!70!black, thick] (0.2, -0.2) rectangle (0.4, 0.2);
+    \draw[black!50, dashed] (-0.8, 0) circle (0.2);
+    \draw[fill=black!15] (0, 0) circle (0.2);
+    \draw[->] (0, 0) -- (0.18, 0);
+    \node[lbl, fill=white, align=center] at (-0.8, -0.45) {earlier\\pose};
+    \node[lbl, fill=white, align=center] at (0.3, -0.5) {checked\\path};
+    \node[lbl, fill=white] at (2.05, 0) {current frame};
+    \node[lbl, fill=white] at (1.65, 0.75) {not floor};
+    \node[font=\footnotesize\bfseries, anchor=north west, fill=white]
+      at (-1.08, 0.83) {(b)};
+  \end{scope}
+\end{tikzpicture}

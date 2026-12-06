@@ -1,0 +1,33 @@
+% Depth distillation (Section VI-C): the teacher labels real images, the sim
+% gives exact depth, and only the student trains. From
+% minifsd.perception's depth student and its training notebook.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=4pt]},
+    box/.style={draw=black!70, rounded corners=1pt, align=center,
+      minimum height=7mm, inner sep=2pt},
+    data/.style={box, dashed},
+    frozen/.style={box, fill=black!10},
+    trained/.style={box, fill=blue!12},
+    lbl/.style={font=\scriptsize, inner sep=1pt, align=center},
+    flow/.style={->, black!80},
+  ]
+  \node[data, minimum width=19mm] (nyu) at (1.0, 0)
+    {495 NYUv2\\training images};
+  \node[data, minimum width=19mm] (sim) at (1.0, -2.4) {v10 sim frames};
+  \node[frozen, minimum width=22mm] (teacher) at (4.1, 0)
+    {\textbf{Teacher}\\Depth Anything V2-S};
+  \node[trained, minimum width=22mm] (student) at (3.95, -1.2)
+    {\textbf{Student}\\SegFormer-B0, $160\times120$};
+  \node[box, minimum width=17mm] (loss) at (7.75, -1.2)
+    {MiDaS loss,\\scale and shift\\invariant};
+
+  \draw[flow] (nyu) -- (teacher);
+  \draw[flow] (teacher.east) -| node[lbl, above, pos=0.25] {its depth}
+    (loss.north);
+  \draw[flow] (sim.east) -| node[lbl, below, pos=0.25] {exact depth}
+    (loss.south);
+  \draw[flow] (nyu.south) |- (student.west);
+  \draw[flow] (sim.north) |- (student.west);
+  \draw[flow] (student) -- node[lbl, above] {prediction} (loss);
+\end{tikzpicture}
