@@ -7,9 +7,10 @@ Floor mode (the default):
     right click     this is not floor    for spill onto counters or walls
     z / r           undo the last click / clear all clicks
 Box mode (b toggles):
-    drag            draw a box of the current class
+    click, click    one corner, then the opposite one; the box follows the
+                    mouse in between
     1 2 3 4         door, sign, obstacle, person
-    x               delete the last box
+    x               cancel a box half drawn, or delete the last box
 Always:
     + (or =) / -    zoom in / out around the mouse; 0 shows the whole photo
     w a s d         pan up, left, down, right while zoomed in
@@ -21,6 +22,10 @@ Labels are saved next to each photo (minifsd.data.real_labels). SAM encodes
 each photo once, a few seconds, while it loads; each click then only reruns
 SAM's small mask decoder. The window can be resized by dragging its corner;
 OpenCV's window has no pinch zoom, hence the keys.
+
+Boxes take two clicks, not a drag: OpenCV draws the window with Qt, whose
+own zoom (switched on by a two-finger scroll) turns any left-button drag
+into a pan of the view. With no button held, nothing pans.
 """
 
 import argparse
@@ -128,13 +133,15 @@ class Session:
         )
 
     def on_mouse(self, event: int, u: int, v: int, *_: object) -> None:
-        """OpenCV's mouse callback: clicks, or a box drag in box mode."""
+        """OpenCV's mouse callback: floor clicks, or box corners in box mode."""
         self.mouse = (u, v)  # where + and - zoom around
         x, y = self.view.to_photo(u, v)
         if self.box_mode:
-            if event == cv2.EVENT_LBUTTONDOWN:
-                self.drag = (x, y)
-            elif event == cv2.EVENT_LBUTTONUP and self.drag is not None:
+            if event != cv2.EVENT_LBUTTONDOWN:
+                return
+            if self.drag is None:
+                self.drag = (x, y)  # first corner
+            else:
                 h, w = self.rgb.shape[:2]
                 box = real_labels.box_from_drag(
                     *self.drag, x, y, w, h, self.category
@@ -158,6 +165,11 @@ class Session:
             ],
         )
         small = self.view.crop(shown)
+        if self.box_mode and self.drag is not None:
+            # The box so far: its first corner to the mouse.
+            u, v = (round(c) for c in self.view.to_window(*self.drag))
+            mu, mv = (round(c) for c in self.mouse)
+            cv2.rectangle(small, (u, v), (mu, mv), (255, 255, 0), 2)
         for (x, y), label in zip(
             self.clicks.points, self.clicks.labels, strict=True
         ):
@@ -221,8 +233,11 @@ def main() -> None:
         elif key == ord("r"):
             session.clicks.reset()
             session.redraw_floor()
-        elif key == ord("x") and session.boxes:
-            session.boxes.pop()
+        elif key == ord("x"):
+            if session.drag is not None:
+                session.drag = None  # cancel the box half drawn
+            elif session.boxes:
+                session.boxes.pop()
         elif key in (ord("+"), ord("="), ord("-")):
             factor = ZOOM if key != ord("-") else 1 / ZOOM
             session.view = session.view.zoomed(factor, *session.mouse)
