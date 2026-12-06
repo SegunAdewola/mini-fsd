@@ -156,9 +156,10 @@ simulator, exactly, or from the camera models (Section~\ref{sec:loop}).
 \section{Synthetic Data Engine}
 \label{sec:data}
 
-MuJoCo~\cite{todorov2012mujoco} renders RGB, depth and a per-pixel geometry
-id from the robot's camera. The floor mask, the depth map and the object boxes
-all come from these renders, so every label is exact and costs no human time.
+With each camera image, MuJoCo~\cite{todorov2012mujoco} also renders depth
+and the id of the geometry seen at each pixel. The floor mask is the set of
+pixels whose id is the floor. Each labelled object owns a set of geometries,
+and its box is the tight extent of their visible pixels.
 
 \subsection{Worlds}
 
@@ -171,17 +172,17 @@ tested on a layout it trained on.
 
 \subsection{Randomization}
 
-Following domain randomization~\cite{tobin2017domain}, every plan gets its own
-look and every frame its own camera (Table~\ref{tab:randomization}). The
-camera ranges from robot height to a phone held at chest height and tilted
-down, because the real test photos were taken by hand. Floors come from four
-pattern families, and the other surfaces get muted colours, as most offices
-have; one plan in five allows any colour. Half the plans turn part of the
-hallway front to glass, as on the campus floors. Glass is drawn see-through
-but labelled as wall, since the robot cannot drive through it. Room signs use
-six stroke fonts, and the plate and text colours are redrawn until their luma
-differs by at least 0.4, so that every sign stays legible. Each frame then
-passes through camera effects in the order a real sensor applies them: blur,
+Following domain randomization~\cite{tobin2017domain}, each plan draws its
+own materials and lighting, and each frame its own camera
+(Table~\ref{tab:randomization}). Camera heights run from 0.3 to 1.6\,m. The
+robot's camera sits at 0.5\,m, and the upper end matches a phone held at the
+chest, which is how I took the real photos. Each floor uses one of four
+patterns. Walls, doors and furniture get muted colours in four plans out of
+five and any colour in the fifth. Half the plans replace part of the hallway
+front with glass, as on the campus floors; it is see-through in the image and
+counts as wall in the labels. Signs use six stroke fonts, and I redraw the
+plate and text colours until their luma differs by at least 0.4. The camera
+effects run in the order a real sensor applies them. Blur comes first, then
 gain and noise, gamma, and JPEG compression.
 
 The engine also checks each camera pose. In the first version the camera
@@ -222,23 +223,23 @@ plan & sign contrast & luma $\ge 0.4$ \\
 
 \subsection{Labels}
 
-The floor mask is every pixel whose geometry is the floor. Depth is metres
-along the optical axis, saved as 16-bit millimetres. Boxes for four classes
-(obstacle, door, room sign and person) come from two extra label renders. The
-first hides glass, so that an obstacle behind a glass wall still gets its box.
-The second fills each doorway with an invisible panel, because an open door
-is otherwise a hole with no pixels to box. Boxes cover the visible part of an
-object and need at least 40 pixels.
+Depth is saved as 16-bit millimetres along the optical axis. Sim frames label
+three of the four box classes: obstacle, door and room sign. The boxes need
+two extra renders of the same frame. One hides the glass, and an obstacle
+behind a glass wall then still gets a box. The other puts an invisible panel
+in every doorway. Without it an open door is a hole with no pixels of its own.
+A box covers only the visible part of an object, and objects with fewer than
+40 visible pixels get none.
 
 \subsection{People and Furniture}
 
-The simulator has no people, so the person class comes from COCO
+The simulator has no people, and I took the person class from COCO
 2017~\cite{lin2014coco}: 5{,}000 training and 500 validation images, each
-with a person of at least $32\times32$\,px. I relabelled COCO's chairs,
-couches, tables, benches, bags, plants, beds, fridges and bicycles as
-obstacle, since as background they would teach the detector that a real chair
-is nothing. COCO has no door or room-sign class, so the doors in its photos
-count as background.
+with a person of at least $32\times32$\,px. In these images I relabelled
+chairs, couches, tables, benches, bags, plants, beds, fridges and bicycles as
+obstacles. Left as background, they would train the detector to ignore real
+furniture. COCO has no class for doors or room signs, and the doors in its
+photos stay background.
 
 I rendered two versions of the data. Floor models trained on the first, v9,
 marked real counters, desks and beds as floor (Section~\ref{sec:e2}). This is
