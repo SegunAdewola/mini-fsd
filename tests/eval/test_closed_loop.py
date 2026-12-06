@@ -97,6 +97,53 @@ def test_the_markdown_table_has_a_line_per_condition() -> None:
     assert "| model | 2 | 50% | 0% | 45 | 1.50 |" in lines
 
 
+def _monitored(
+    outcome: str, collisions: int, stops: int
+) -> closed_loop.Mission:
+    return closed_loop.Mission(
+        "model", 0, 101, outcome, 50.0, collisions, monitor=True, stops=stops
+    )
+
+
+S3_RECORDS = [
+    _record("model", "succeeded", 45.0, 2),
+    _record("model", "timeout", 120.0, 1),
+    _monitored("succeeded", 0, 3),
+    _monitored("failed", 0, 5),
+]
+
+
+def test_records_from_before_the_monitor_still_load(
+    tmp_path: pathlib.Path,
+) -> None:
+    # M4.8's results.jsonl has no monitor or stops fields.
+    path = tmp_path / "results.jsonl"
+    path.write_text(
+        '{"condition": "model", "seed": 0, "room": 101, "outcome": '
+        '"succeeded", "seconds": 45.0, "collisions": 2}\n'
+    )
+    (mission,) = closed_loop.load(path)
+    assert (mission.monitor, mission.stops) == (False, 0)
+
+
+def test_with_and_without_the_monitor_are_separate_rows() -> None:
+    rows = {
+        (r.condition, r.monitor): r for r in closed_loop.summarize(S3_RECORDS)
+    }
+    plain, guarded = rows[("model", False)], rows[("model", True)]
+    assert (plain.missions, guarded.missions) == (2, 2)
+    assert plain.stops_per_mission is None  # no monitor, nothing to count
+    assert guarded.stops_per_mission == pytest.approx(4.0)
+    assert guarded.collisions_per_mission == 0.0
+
+
+def test_the_table_shows_stops_only_when_the_monitor_ran() -> None:
+    lines = closed_loop.markdown(closed_loop.summarize(S3_RECORDS)).splitlines()
+    assert lines[0].endswith("| Stops / mission |")
+    assert "| model | 2 | 50% | 0% | 45 | 1.50 | -- |" in lines
+    assert "| model + monitor | 2 | 50% | 50% | 50 | 0.00 | 4.00 |" in lines
+
+
 @pytest.mark.parametrize(
     ("lines", "outcome"),
     [

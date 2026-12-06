@@ -1,10 +1,14 @@
-"""The closed-loop experiment's records and table (M4.8).
+"""The closed-loop experiment's records and table (M4.8, S3).
 
 The same missions run with the sim's exact depth (truth) and with the
 camera models (model). Each mission records how it ended, how long it took
 and how many times the robot bumped into something. A bump is the start of
 a run of contact, so one long scrape along a wall is one collision, not one
 per tick (Bumps).
+
+S3 adds the safety monitor (S2): a mission records whether it ran and how
+many times it stopped the robot, and the table gives monitored runs their
+own row. Records written before S3 load with the monitor off.
 
 The ROS side (tools/closed_loop.py) runs the missions and appends one
 Mission per line to a JSON lines file; summarize turns them into the
@@ -51,6 +55,8 @@ class Mission:
         outcome: One of OUTCOMES.
         seconds: Sim time from sending the mission to its end.
         collisions: Bumps during the mission.
+        monitor: Whether the safety monitor ran (S3).
+        stops: Times the monitor stopped the robot (Gate's count).
     """
 
     condition: str
@@ -59,6 +65,9 @@ class Mission:
     outcome: str
     seconds: float
     collisions: int
+    # Defaults, so M4.8's records, written without them, still load.
+    monitor: bool = False
+    stops: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,32 +76,41 @@ class Row:
 
     Attributes:
         condition: The perception source.
+        monitor: Whether the safety monitor ran.
         missions: How many ran.
         success_rate: Share that reached the goal.
         clean_success_rate: Share that reached it without a collision.
         median_seconds: Median time of the successes; None without any.
         collisions_per_mission: Mean bumps per mission.
+        stops_per_mission: Mean monitor stops; None without the monitor.
     """
 
     condition: str
+    monitor: bool
     missions: int
     success_rate: float
     clean_success_rate: float
     median_seconds: float | None
     collisions_per_mission: float
+    stops_per_mission: float | None
 
 
 def summarize(missions: Sequence[Mission]) -> list[Row]:
-    """One row per condition, in the order the conditions first appear."""
-    conditions = list(dict.fromkeys(m.condition for m in missions))
+    """One row per condition and monitor setting, in first-seen order."""
+    groups = list(dict.fromkeys((m.condition, m.monitor) for m in missions))
     rows = []
-    for condition in conditions:
-        mine = [m for m in missions if m.condition == condition]
+    for condition, monitor in groups:
+        mine = [
+            m
+            for m in missions
+            if (m.condition, m.monitor) == (condition, monitor)
+        ]
         wins = [m for m in mine if m.outcome == "succeeded"]
         n = len(mine)
         rows.append(
             Row(
                 condition=condition,
+                monitor=monitor,
                 missions=n,
                 success_rate=len(wins) / n,
                 clean_success_rate=sum(m.collisions == 0 for m in wins) / n,
@@ -100,6 +118,9 @@ def summarize(missions: Sequence[Mission]) -> list[Row]:
                     statistics.median(m.seconds for m in wins) if wins else None
                 ),
                 collisions_per_mission=sum(m.collisions for m in mine) / n,
+                stops_per_mission=(
+                    sum(m.stops for m in mine) / n if monitor else None
+                ),
             )
         )
     return rows
@@ -134,19 +155,33 @@ def pick_rooms(plan: floor_plan.FloorPlan, n: int, seed: int) -> list[int]:
 
 
 def markdown(rows: Sequence[Row]) -> str:
-    """The table as Markdown, for the terminal and the plan log."""
-    lines = [
+    """The table as Markdown, for the terminal and the plan log.
+
+    A Stops column appears only if some row ran the monitor, so M4.8's
+    table keeps its shape.
+    """
+    stops = any(r.monitor for r in rows)
+    header = (
         "| Condition | Missions | Success | Clean success | Median s "
-        "| Collisions / mission |",
-        "|---|---|---|---|---|---|",
-    ]
+        "| Collisions / mission |"
+    )
+    rule = "|---|---|---|---|---|---|"
+    if stops:
+        header += " Stops / mission |"
+        rule += "---|"
+    lines = [header, rule]
     for r in rows:
         median = "--" if r.median_seconds is None else f"{r.median_seconds:.0f}"
-        lines.append(
-            f"| {r.condition} | {r.missions} | {r.success_rate:.0%} "
+        name = f"{r.condition} + monitor" if r.monitor else r.condition
+        line = (
+            f"| {name} | {r.missions} | {r.success_rate:.0%} "
             f"| {r.clean_success_rate:.0%} | {median} "
             f"| {r.collisions_per_mission:.2f} |"
         )
+        if stops:
+            per = r.stops_per_mission
+            line += " -- |" if per is None else f" {per:.2f} |"
+        lines.append(line)
     return "\n".join(lines) + "\n"
 
 

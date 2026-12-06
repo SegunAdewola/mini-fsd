@@ -1,7 +1,10 @@
-"""Runs the closed-loop experiment headless (M4.8).
+"""Runs the closed-loop experiment headless (M4.8, S3).
 
     pixi run python tools/closed_loop.py
     pixi run python tools/closed_loop.py --seeds 0 --rooms 1   # a dry run
+
+S3 adds these flags to the first command:
+    --conditions model --monitor off on --out runs/closed_loop/s3.jsonl
 
 For each perception source (truth, model) and seed, this starts
 nav.launch.py without RViz, waits for Nav2 to come up, sends the seed's
@@ -9,6 +12,10 @@ missions one after another, and appends one record per mission to
 runs/closed_loop/results.jsonl. The robot starts each mission where the last
 one ended. It prints the table at the end; minifsd.eval.closed_loop holds
 the record format, the bump counting and the table.
+
+--monitor on starts the safety monitor (S2) too, and each record counts the
+times it stopped the robot. It needs the model's floor mask, so truth with
+the monitor is refused: every forward command would be stopped as stale.
 
 A mission ends when the mission node reports succeeded or failed, or after
 TIMEOUT seconds of sim time. Leave the Mac alone while it runs: model mode
@@ -35,6 +42,7 @@ from minifsd.world import floor_plan
 REPO = pathlib.Path(__file__).resolve().parents[1]
 OUT = REPO / "runs" / "closed_loop" / "results.jsonl"
 CONDITIONS = ("truth", "model")
+MONITOR = ("off", "on")
 ROOMS_PER_SIDE = 4  # nav.launch.py's default, passed so the two can't drift
 CLUTTER = 6
 PEOPLE = 2
@@ -44,19 +52,21 @@ WALL_LIMIT = 600.0  # wall seconds per mission, if the sim itself stalls
 
 
 class Watcher(rclpy.node.Node):
-    """Listens to what a mission needs: status, sim time and bumps."""
+    """Listens to what a mission needs: status, sim time, bumps, stops."""
 
     def __init__(self) -> None:
-        """Subscribes to the mission status, /clock and the bump count."""
+        """Subscribes to the status, /clock, the bump and stop counts."""
         super().__init__("closed_loop")
         self.status: list[str] = []
         self.sim_time = 0.0
         self.bumps = 0
+        self.stops = 0  # stays 0 without the monitor
         self.create_subscription(
             String, "mission/status", lambda m: self.status.append(m.data), 10
         )
         self.create_subscription(Clock, "clock", self._on_clock, 10)
         self.create_subscription(UInt32, "sim/collisions", self._on_bumps, 10)
+        self.create_subscription(UInt32, "safety/stops", self._on_stops, 10)
         self.mission = self.create_publisher(String, "mission", 10)
         self._state = self.create_client(GetState, "bt_navigator/get_state")
 
@@ -65,6 +75,9 @@ class Watcher(rclpy.node.Node):
 
     def _on_bumps(self, msg: UInt32) -> None:
         self.bumps = msg.data
+
+    def _on_stops(self, msg: UInt32) -> None:
+        self.stops = msg.data
 
     def spin_for(self, seconds: float) -> None:
         """Handles messages for a while, in wall-clock seconds."""
@@ -84,10 +97,17 @@ class Watcher(rclpy.node.Node):
         return result is not None and result.current_state.label == "active"
 
 
-def run_mission(w: Watcher, condition: str, seed: int, room: int) -> None:
+def run_mission(
+    w: Watcher,
+    condition: str,
+    monitor: bool,
+    seed: int,
+    room: int,
+    out: pathlib.Path,
+) -> None:
     """Sends one mission and records how it ended."""
     w.status.clear()
-    start_sim, start_bumps = w.sim_time, w.bumps
+    start_sim, start_bumps, start_stops = w.sim_time, w.bumps, w.stops
     w.mission.publish(String(data=f"go to room {room}"))
     wall_end = time.monotonic() + WALL_LIMIT
     outcome = "timeout"
@@ -104,24 +124,33 @@ def run_mission(w: Watcher, condition: str, seed: int, room: int) -> None:
         outcome=outcome,
         seconds=round(w.sim_time - start_sim, 2),
         collisions=w.bumps - start_bumps,
+        monitor=monitor,
+        stops=w.stops - start_stops,
     )
-    closed_loop.append(mission, OUT)
+    closed_loop.append(mission, out)
     print(
         f"  room {room}: {outcome} in {mission.seconds:.0f} s, "
-        f"{mission.collisions} collisions",
+        f"{mission.collisions} collisions, {mission.stops} stops",
         flush=True,
     )
 
 
-def run_launch(condition: str, seed: int, rooms: Sequence[int]) -> None:
+def run_launch(
+    condition: str,
+    monitor: bool,
+    seed: int,
+    rooms: Sequence[int],
+    out: pathlib.Path,
+) -> None:
     """One nav.launch.py run: start, wait for Nav2, missions, stop."""
     launch = (
         "source ros2_ws/install/setup.bash && ros2 launch mini_fsd_bringup "
         f"nav.launch.py seed:={seed} rooms_per_side:={ROOMS_PER_SIDE} "
         f"clutter:={CLUTTER} people:={PEOPLE} perception:={condition} "
-        "rviz:=false"
+        f"monitor:={str(monitor).lower()} rviz:=false"
     )
-    log = (OUT.parent / f"launch-{condition}-{seed}.log").open("w")
+    tag = f"{condition}{'-monitor' if monitor else ''}-{seed}"
+    log = (out.parent / f"launch-{tag}.log").open("w")
     proc = subprocess.Popen(
         ["bash", "-c", launch],
         cwd=REPO,
@@ -138,7 +167,7 @@ def run_launch(condition: str, seed: int, rooms: Sequence[int]) -> None:
             w.spin_for(1.0)
         w.spin_for(5.0)  # let the costmaps fill from the first frames
         for room in rooms:
-            run_mission(w, condition, seed, room)
+            run_mission(w, condition, monitor, seed, room, out)
     finally:
         w.destroy_node()
         # Ctrl-C to ros2 launch only; it passes one on to each node. Sending
@@ -162,8 +191,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--conditions", nargs="+", default=list(CONDITIONS), choices=CONDITIONS
     )
+    parser.add_argument(
+        "--monitor",
+        nargs="+",
+        default=["off"],
+        choices=MONITOR,
+        help="run with the safety monitor off, on, or both (S3)",
+    )
+    parser.add_argument("--out", type=pathlib.Path, default=OUT)
     args = parser.parse_args(argv)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+    if "on" in args.monitor and "truth" in args.conditions:
+        parser.error("the monitor needs perception model, not truth")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["pixi", "run", "build"], cwd=REPO, check=True)
     rclpy.init()
     try:
@@ -171,11 +210,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             plan = floor_plan.generate_floor_plan(seed, ROOMS_PER_SIDE)
             rooms = closed_loop.pick_rooms(plan, args.rooms, seed)
             for condition in args.conditions:
-                print(f"{condition}, seed {seed}, rooms {rooms}", flush=True)
-                run_launch(condition, seed, rooms)
+                for setting in args.monitor:
+                    monitor = setting == "on"
+                    print(
+                        f"{condition}, monitor {setting}, seed {seed}, "
+                        f"rooms {rooms}",
+                        flush=True,
+                    )
+                    run_launch(condition, monitor, seed, rooms, args.out)
     finally:
         rclpy.shutdown()
-    print(closed_loop.markdown(closed_loop.summarize(closed_loop.load(OUT))))
+    missions = closed_loop.load(args.out)
+    print(closed_loop.markdown(closed_loop.summarize(missions)))
 
 
 if __name__ == "__main__":
