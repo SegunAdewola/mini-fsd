@@ -289,19 +289,21 @@ Models are picked on validation data only (Table~\ref{tab:evalsets}). Real
 indoor images come from NYU Depth V2~\cite{silberman2012indoor}, cut to the
 crop of Eigen et~al.~\cite{eigen2014depth}. Its official test split is used
 once, for final numbers. To choose between models I hold out 200 images from
-its training split, picked with a fixed seed and kept apart from the 100
-images used to fit depth scale.
+its training split, picked with a fixed seed. A separate set of 100 images
+from the same split fits the depth scale.
 
-Floor segmentation is scored by intersection over union summed over the whole
-dataset, so a large floor counts for more than a sliver. Pixels that NYUv2
+Floor segmentation is scored by intersection over union. I sum the
+intersections and the unions over the whole dataset before dividing, and a
+large floor therefore weighs more than a small one. Pixels that NYUv2
 leaves unlabelled are ignored. Detection uses mean average precision at IoU
 0.5, computed the PASCAL VOC way with all-point
 interpolation~\cite{everingham2010pascal}; COCO's crowd regions count as
-neither hits nor misses. Depth models predict disparity that is right only up
-to a scale and shift, so I fit both by least squares in two ways. The first
-fits each image against its own ground truth, which no deployed robot could
-do, and gives an upper bound. The second fits once over the 100 fit images and
-applies the result unchanged to every test image, which a robot could do. I
+neither hits nor misses. Depth models predict disparity up to an
+unknown scale and shift. I fit the two by least squares in two ways. The
+per-image fit uses each image's own ground truth. No robot has that while
+driving, and this fit is an upper bound. The global fit is computed once on
+the 100 fit images and applied unchanged to every test image, as a robot could
+do. I
 report AbsRel and $\delta_1$ for both.
 
 \begin{table}[t]
@@ -359,10 +361,10 @@ $320\times240$. It uses AdamW with a learning rate of $6\times10^{-5}$ on the
 encoder and ten times that on the head, decayed linearly over 20 epochs.
 Horizontal flips are the only augmentation, since the data engine already
 randomizes looks and cameras. \emph{DINOv2-S}~\cite{oquab2023dinov2} keeps
-its ViT-S/14 backbone frozen, and only the DINOv2 paper's linear probe
-trains: batch norm and a $1\times1$ convolution on the patch tokens of the
-last four blocks, 6{,}146 weights in all, for 10 epochs at $238\times322$ (a
-$17\times23$ patch grid). DINOv3~\cite{simeoni2025dinov3} was my first
+its ViT-S/14 backbone frozen. Only the linear probe from the DINOv2 paper
+trains. It is batch norm and a $1\times1$ convolution on the patch tokens of
+the last four blocks, 6{,}146 weights in all. It trains for 10 epochs at
+$238\times322$, which gives a $17\times23$ patch grid. DINOv3~\cite{simeoni2025dinov3} was my first
 choice, but its weights are gated. Each model trained in under 30 minutes on a
 T4.
 
@@ -384,14 +386,14 @@ SegFormer marked 21\% of each image as floor when the true share is 11\%, and
 only 42\% of what it called floor was floor. It called a kitchen counter, a
 bed and the shelves over a desk floor (Figure~\ref{fig:e2-overlays}). In v9
 every floor was textured and every obstacle a flat colour, and SegFormer
-learned to use texture as the cue. DINOv2's errors went the other way; it
-missed floor more often than it invented it.
+learned to use texture as the cue. DINOv2's errors went the other way. It
+missed more floor than it wrongly added.
 
 I then retrained both models on v10, which adds furniture
 (Section~\ref{sec:data}). SegFormer gained the most, from 0.367 to 0.482 IoU
 and from 0.42 to 0.55 precision. DINOv2 rose from 0.467 to 0.516, with higher
 precision and recall, and stayed the best model on real rooms. Sim scores
-hardly moved, so the sim validation set could not have shown this gain.
+hardly moved, and only the real validation images showed this gain.
 
 \begin{figure*}[t]
 \centering
@@ -399,8 +401,9 @@ hardly moved, so the sim validation set could not have shown this gain.
 \caption{Floor predictions on three held-out NYUv2 images. Blue: floor found.
 Orange: floor called where there is none. Unshaded: floor missed. Trained on
 v9, SegFormer calls a counter, a bed and desk shelves floor (the third room
-has no floor in view). Trained on v10, with furniture, it does so less, and
-frozen DINOv2 on v10 less again, though not on every surface.}
+has no floor in view). Trained on v10, which adds furniture, SegFormer makes fewer
+of these errors, and frozen DINOv2 on v10 fewer again. Neither removes them
+all.}
 \label{fig:e2-overlays}
 \end{figure*}
 
@@ -409,9 +412,9 @@ and SegFormer-B0 130--135\,ms, against 3\,ms for the classical baseline
 (Figure~\ref{fig:e2-front}). DINOv2 was faster despite six times the
 parameters. I did not profile why. One likely reason is that SegFormer's
 decoder works on a feature map a quarter of the input's size, while DINOv2's
-head is one convolution on a $17\times23$ grid. I carried DINOv2 on v10 into
-the edge work (Section~\ref{sec:e6}), which has to fit floor, boxes and depth together into
-50\,ms.
+head is one convolution on a $17\times23$ grid. I kept DINOv2 on v10 as the
+floor model. Section~\ref{sec:e6} fits it into the budget together with the
+detector and the depth model.
 
 \begin{figure}[t]
 \centering
@@ -430,15 +433,15 @@ people for the costmap. I compared a convolutional detector with a
 transformer. \emph{YOLO26n}~\cite{jocher2026yolo26} is the smallest model of
 the current Ultralytics family. \emph{RF-DETR Nano}~\cite{robinson2026rfdetr}
 is a detection transformer on a DINOv2 backbone. Both start from their COCO
-weights and train on v10 train plus the 5{,}000 COCO person images, four
-classes, at $320\times320$, each with its library's default recipe. YOLO26n
+weights and train at $320\times320$ on four classes, using v10 train and the
+5{,}000 COCO person images. Each follows its library's default recipe. YOLO26n
 trained for 40 epochs (9 minutes on a V100) and RF-DETR Nano for 20 (34
 minutes).
 
 I exported both to ONNX and scored them through ONNX Runtime on the M1 in the
-same harness. YOLO26n's export keeps the raw head, 2{,}100 candidate boxes
-with class scores, so my decoder runs class-aware non-maximum suppression at
-IoU 0.7, as Ultralytics' own validation does. RF-DETR returns 300 query boxes,
+same harness. YOLO26n's export keeps the raw head, which outputs 2{,}100
+candidate boxes with class scores. My decoder runs class-aware non-maximum
+suppression on them at IoU 0.7, as Ultralytics' own validation does. RF-DETR returns 300 query boxes,
 needs no suppression and takes a stretched input instead of a letterboxed one.
 
 \begin{table*}[t]
@@ -458,19 +461,19 @@ RF-DETR Nano transferred to real images far better than YOLO26n, and only
 YOLO26n fit the budget (Table~\ref{tab:e1}). On sim both were near the
 ceiling, at 0.962 and 0.933 mAP, with every class above 0.89. On COCO RF-DETR
 found people at 0.806 AP against YOLO26n's 0.655, and real furniture at 0.437
-against 0.158. YOLO26n did see real furniture in training, in the 5{,}000 COCO
-images, but it learned v10's boxes and tables far better than COCO's chairs
-and couches. This matches the floor results, where the model on DINOv2 features also carried
-over to real images better than the one trained end to end.
+against 0.158. The 5{,}000 COCO images in its training set contain
+real chairs and couches, yet YOLO26n learned v10's boxes and tables far
+better. The floor models behaved the same way. There too the model on DINOv2
+features did better on real images than the one trained end to end.
 
 YOLO26n ran in 21\,ms per image, inside the budget on its own, and RF-DETR
-Nano in 246\,ms, almost five times over it. By my rule YOLO26n is the pick,
-and its lower AP on real people is the cost of that choice. For this reason
-the real photos (Section~\ref{sec:real}) report person and obstacle recall
-separately. Whether COCO's unlabelled doors hurt door AP on real hallways is
-also a question for the photos. Note that YOLO26n is AGPL-3.0 while the rest
-of the project is Apache-2.0. Running it through ONNX keeps Ultralytics' code
-out of my runtime but does not change the license of the trained model.
+Nano in 246\,ms, almost five times over it. The budget rule picks YOLO26n,
+and I accept its lower AP on real people. The real photos
+(Section~\ref{sec:real}) report person and obstacle recall separately to
+measure that loss. Whether COCO's unlabelled doors hurt door AP on real hallways is
+also a question for the photos. YOLO26n is AGPL-3.0, while the rest of the
+project is Apache-2.0. Running it through ONNX keeps Ultralytics' code out of
+my runtime, but the trained model is still under AGPL-3.0.
 
 \subsection{Depth Estimation}
 \label{sec:e3}
