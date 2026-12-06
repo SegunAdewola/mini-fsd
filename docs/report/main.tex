@@ -64,11 +64,14 @@ Adding furniture to it raised a floor model's IoU on real rooms from 0.367 to
 0.482 while its sim score stayed at 0.99 (Sections~\ref{sec:data}
 and~\ref{sec:e2});
 \item a comparison of floor, detection and depth models on real and synthetic
-images under one harness and one budget (E1 to E3);
-\item a test of one shared backbone against three separate models (E4);
+images under one harness and one budget (Sections~\ref{sec:e2}
+to~\ref{sec:e3});
+\item a test of one shared backbone against three separate models
+(Section~\ref{sec:e4});
 \item a closed-loop comparison of camera-only perception with the simulator's
 exact depth (Section~\ref{sec:loop}), and a perception stack brought from 290
-to 52\,ms per frame without retraining (E6).
+to 52\,ms per frame without retraining
+(Section~\ref{sec:e6}).
 \end{itemize}
 
 Section~\ref{sec:related} covers related work. Section~\ref{sec:system}
@@ -85,13 +88,13 @@ looks like one more variation. Structured domain
 randomization~\cite{prakash2019structured} keeps the variation but places
 objects where they would plausibly be. My data engine does both. Looks and
 cameras are random, while doors, signs and furniture sit where a building
-puts them. In E2c, models learned to use texture as a cue for floor, and the
-randomization had to remove that cue.
+puts them. In the floor experiments (Section~\ref{sec:e2}), models learned to
+use texture as a cue for floor, and the randomization had to remove that cue.
 
 \emph{Foundation features.} DINOv2~\cite{oquab2023dinov2} learns image
 features without labels, and its paper shows that a linear probe on the
 frozen features does well on segmentation and depth.
-DINOv3~\cite{simeoni2025dinov3} scales the recipe up. E2 tests whether frozen
+DINOv3~\cite{simeoni2025dinov3} scales the recipe up. Section~\ref{sec:e2} tests whether frozen
 DINOv2 features carry from sim to real rooms better than
 SegFormer~\cite{xie2021segformer}, a network fine-tuned on sim.
 
@@ -106,14 +109,15 @@ CenterNet.
 loss that ignores scale and shift, and most zero-shot depth models since then
 predict relative depth. Depth Anything V2~\cite{yang2024depthv2} trains a
 teacher on synthetic data, labels real images with it, and distils small
-students. E3b does the same at a much smaller size, using the distillation of
+students. My depth student (Section~\ref{sec:e3}) does the same at a much
+smaller size, using the distillation of
 Hinton et al.~\cite{hinton2015distilling}. Depth Anything 3~\cite{lin2026depth3}
 recovers geometry from any number of views; I use it on single images.
 
 \emph{Shared backbones.} Tesla's HydraNet, known only from public talks, runs
 many task heads on one backbone to save computation. Kendall
 et~al.~\cite{kendall2018multitask} weigh the tasks' losses by learned
-uncertainty. E4 tests the same idea with one small backbone on a CPU budget.
+uncertainty. Section~\ref{sec:e4} tests the same idea with one small backbone on a CPU budget.
 
 \section{System}
 \label{sec:system}
@@ -341,10 +345,10 @@ accurate and at least as fast.
 \section{Experiments}
 \label{sec:experiments}
 
-\subsection{E2: Frozen Features Found Real Floor Best}
+\subsection{Floor Segmentation}
 \label{sec:e2}
 
-Floor segmentation decides where the robot may drive. E2 compares a network
+Floor segmentation decides where the robot may drive. I compared a network
 fine-tuned end to end on sim with a linear probe on frozen foundation
 features. My hypothesis was that the frozen features would transfer to real
 rooms better.
@@ -363,7 +367,7 @@ choice, but its weights are gated. Each model trained in under 30 minutes on a
 T4.
 
 \begin{table*}[t]
-\caption{E2 floor segmentation. IoU, precision and recall on 200 held-out
+\caption{Floor segmentation. IoU, precision and recall on 200 held-out
 NYUv2 images; IoU on the sim validation sets; latency on the M1 with two
 threads. $^\dagger$: on the Pareto front of nyuv2-val IoU against latency.}
 \label{tab:e2}
@@ -383,7 +387,7 @@ every floor was textured and every obstacle a flat colour, and SegFormer
 learned to use texture as the cue. DINOv2's errors went the other way; it
 missed floor more often than it invented it.
 
-E2c retrains both models on v10, which adds furniture
+I then retrained both models on v10, which adds furniture
 (Section~\ref{sec:data}). SegFormer gained the most, from 0.367 to 0.482 IoU
 and from 0.42 to 0.55 precision. DINOv2 rose from 0.467 to 0.516, with higher
 precision and recall, and stayed the best model on real rooms. Sim scores
@@ -406,23 +410,23 @@ and SegFormer-B0 130--135\,ms, against 3\,ms for the classical baseline
 parameters. I did not profile why. One likely reason is that SegFormer's
 decoder works on a feature map a quarter of the input's size, while DINOv2's
 head is one convolution on a $17\times23$ grid. I carried DINOv2 on v10 into
-the edge work (E6), which has to fit floor, boxes and depth together into
+the edge work (Section~\ref{sec:e6}), which has to fit floor, boxes and depth together into
 50\,ms.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/e2-front.pdf}
-\caption{E2: floor IoU on nyuv2-val against median latency on the M1 (log
+\caption{Floor IoU on nyuv2-val against median latency on the M1 (log
 scale). Filled points and the steps are the Pareto front; the dashed line is
 the 50\,ms budget.}
 \label{fig:e2-front}
 \end{figure}
 
-\subsection{E1: The Detector That Fit the Budget Transferred Worse}
+\subsection{Object Detection}
 \label{sec:e1}
 
 The detector finds doors and room signs for the mission, and obstacles and
-people for the costmap. E1 compares a convolutional detector with a
+people for the costmap. I compared a convolutional detector with a
 transformer. \emph{YOLO26n}~\cite{jocher2026yolo26} is the smallest model of
 the current Ultralytics family. \emph{RF-DETR Nano}~\cite{robinson2026rfdetr}
 is a detection transformer on a DINOv2 backbone. Both start from their COCO
@@ -438,10 +442,10 @@ IoU 0.7, as Ultralytics' own validation does. RF-DETR returns 300 query boxes,
 needs no suppression and takes a stretched input instead of a letterboxed one.
 
 \begin{table*}[t]
-\caption{E1 detection. mAP at IoU 0.5, overall and per class, on the v10 sim
+\caption{Detection. mAP at IoU 0.5, overall and per class, on the v10 sim
 validation set and on 500 held-out COCO person images; latency on the M1 with
 two threads through ONNX Runtime. $^\dagger$: on the Pareto front of v10 val
-mAP against latency. The HydraNet-lite row is E4's box head
+mAP against latency. The HydraNet-lite row is the shared model's box head
 (Section~\ref{sec:e4}).}
 \label{tab:e1}
 \centering
@@ -456,7 +460,7 @@ ceiling, at 0.962 and 0.933 mAP, with every class above 0.89. On COCO RF-DETR
 found people at 0.806 AP against YOLO26n's 0.655, and real furniture at 0.437
 against 0.158. YOLO26n did see real furniture in training, in the 5{,}000 COCO
 images, but it learned v10's boxes and tables far better than COCO's chairs
-and couches. This matches E2, where the model on DINOv2 features also carried
+and couches. This matches the floor results, where the model on DINOv2 features also carried
 over to real images better than the one trained end to end.
 
 YOLO26n ran in 21\,ms per image, inside the budget on its own, and RF-DETR
@@ -468,11 +472,11 @@ also a question for the photos. Note that YOLO26n is AGPL-3.0 while the rest
 of the project is Apache-2.0. Running it through ONNX keeps Ultralytics' code
 out of my runtime but does not change the license of the trained model.
 
-\subsection{E3: A Small Student Matched Its Depth Teacher}
+\subsection{Depth Estimation}
 \label{sec:e3}
 
 Depth feeds the costmap: each pixel with a depth becomes a point in front of
-the robot, and points above the floor become obstacles. E3 first compares two
+the robot, and points above the floor become obstacles. I first compared two
 zero-shot models as they come. \emph{Depth Anything
 V2-Small}~\cite{yang2024depthv2} runs at its training resolution, a 518\,px
 short side. \emph{Depth Anything 3-Small}~\cite{lin2026depth3} needs
@@ -480,7 +484,7 @@ libraries that clash with the rest of my environment, so it ran once on a GPU
 and the harness looks its predictions up by image.
 
 \begin{table*}[t]
-\caption{E3 depth. $\delta_1$ and AbsRel on 200 held-out NYUv2 images with
+\caption{Depth. $\delta_1$ and AbsRel on 200 held-out NYUv2 images with
 one global scale and shift (what the robot could use) and with a fit per image
 (an upper bound), and $\delta_1$ per image on the v9 sim validation set.
 AbsRel is lower-better. Latency on the M1, two threads; Depth Anything 3 ran
@@ -504,9 +508,9 @@ image to the next. A deployed robot has only the global fit unless it recovers
 scale another way, for example from the camera's known height above the floor.
 The closed loop does that (Section~\ref{sec:loop}).
 
-V2-Small took 841\,ms per image on the M1, so E3b distils it into a small
+V2-Small took 841\,ms per image on the M1, so I distilled it into a small
 student. The student is SegFormer-B0 with one output channel at
-$160\times120$, a quarter of E2's pixels. It learns from v10's exact depth and
+$160\times120$, a quarter of the pixels that SegFormer used for floor. It learns from v10's exact depth and
 from V2-Small's predictions on 495 NYUv2 training images, with no human depth
 labels, under the scale-and-shift invariant loss of
 MiDaS~\cite{ranftl2022midas}. My first version aligned each prediction to its
@@ -526,13 +530,13 @@ On sim the student beat its teacher (per-image $\delta_1$ 0.942 against
 depth. It runs at ten times the teacher's speed but is still over the budget
 on its own.
 
-\subsection{E4: A Shared Backbone Halved the Cost but Lost Accuracy}
+\subsection{A Shared Backbone}
 \label{sec:e4}
 
-The robot runs three perception models on every frame. E4 asks whether one
-backbone with a head per task can replace them, the layout Tesla calls a
-HydraNet. \emph{HydraNet-lite} keeps E2's frozen DINOv2-S and runs it once per
-image. The floor head is E2's probe on the same patch tokens. A shared neck (a
+The robot runs three perception models on every frame. I tested whether one
+backbone with a head per task could replace them, the layout Tesla calls a
+HydraNet. \emph{HydraNet-lite} keeps the frozen DINOv2-S of Section~\ref{sec:e2} and runs it once per
+image. The floor head is the same linear probe. A shared neck (a
 $1\times1$ convolution to 256 channels, upsampled to stride 7, then a
 $3\times3$ convolution) feeds the other two heads. Depth is one $1\times1$
 convolution to log depth, and boxes use CenterNet's
@@ -548,7 +552,7 @@ all other weights 1. Twelve epochs took 32\,s each on a V100, because the
 backbone is frozen.
 
 \begin{table}[t]
-\caption{E4: each HydraNet-lite head against the specialist picked for its
+\caption{Each HydraNet-lite head against the specialist picked for its
 task. Depth AbsRel is lower-better, with a per-image and a global scale fit.
 Latency on the M1, two threads.}
 \label{tab:e4}
@@ -587,7 +591,7 @@ AbsRel of 0.180 is about three times the specialist's.
 
 HydraNet-lite ran all three heads in 96\,ms, only 16\,ms more than the DINOv2
 floor model alone, because the backbone is most of the cost and runs once. The
-three specialists took 942\,ms, almost all of it Depth Anything V2. With E3's
+three specialists took 942\,ms, almost all of it Depth Anything V2. With the distilled
 student for depth they took 187\,ms, still twice HydraNet-lite's time, and
 neither setup met the 50\,ms budget. I did not try the two changes most likely
 to close the accuracy gap: unfreezing the backbone's last blocks, and learning
@@ -595,7 +599,7 @@ the task weights as Kendall et al.\ do~\cite{kendall2018multitask}. As it
 stands, the shared model gives up too much on boxes and depth to replace the
 specialists.
 
-\subsection{Closed Loop: 17 of 20 Missions on the Camera Alone}
+\subsection{Closed-Loop Navigation}
 \label{sec:loop}
 
 In the closed loop the picked models drive the robot. They run in ONNX
@@ -651,7 +655,7 @@ along the new rays that are too long, and the box seems to recede as the
 robot approaches. This failure led to the safety monitor of
 Section~\ref{sec:monitor}.
 
-\subsection{E6: The Stack Went from 290 to 52\,ms Without Retraining}
+\subsection{Meeting the Latency Budget}
 \label{sec:e6}
 
 In the closed loop the models ran in ONNX Runtime on the CPU, the runtime a
@@ -663,7 +667,7 @@ matrix products, and PyTorch on the M1 hands them to Apple's Accelerate
 library, which uses the chip's matrix unit. ONNX Runtime's ARM CPU kernels do
 not.
 
-E6 tries two ways to go faster without retraining. The first is INT8 dynamic
+I tried two ways to go faster without retraining. The first is INT8 dynamic
 quantization. ONNX Runtime stores the weights as 8-bit integers and quantizes
 each layer's input on the fly, so no calibration images are needed. The second
 is ONNX Runtime's CoreML provider, which hands the operations CoreML supports
@@ -675,7 +679,7 @@ for each model and thread count the fastest variant that loses at most 0.01
 of its metric against FP32.
 
 \begin{table}[t]
-\caption{E6: each picked model as FP32 and INT8 on the CPU and through
+\caption{Each picked model as FP32 and INT8 on the CPU and through
 CoreML. Loss against FP32 on the model's own metric (floor IoU on
 nyuv2-val, depth AbsRel with the global fit on nyuv2-val, boxes mAP on v10
 val). p50 latency at 1, 2 and 4 CPU threads, one cool session.}
@@ -739,7 +743,7 @@ on the laptop drifted by up to 18\% between sessions, so I compare inputs only
 within one session.
 
 \begin{table}[t]
-\caption{E6.5: the floor model at four input sizes, through CoreML at two
+\caption{The floor model at four input sizes, through CoreML at two
 threads, all in one session. IoU on nyuv2-val; p50 latency of the floor
 model alone. The head is unchanged; only the number of patches differs.}
 \label{tab:e65}
