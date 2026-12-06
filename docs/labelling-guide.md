@@ -14,8 +14,8 @@ pixi run -e cv python tools/label_real.py data/real/raw/floor-15
 
 | Key | Class       | Box it when                                              |
 | --- | ----------- | -------------------------------------------------------- |
-| `1` | `door`      | Any door you can see, open or closed, glass or solid     |
-| `2` | `room_sign` | A sign naming or numbering a room, next to or on a door  |
+| `1` | `door`      | Any door or framed doorway, open or closed, glass or not |
+| `2` | `room_sign` | A sign naming or numbering a room; not exit signs        |
 | `3` | `obstacle`  | Furniture or an object standing on the floor (see below) |
 | `4` | `person`    | Any person, whole or partly hidden                       |
 
@@ -41,7 +41,9 @@ Most photos only need doors, signs and a few obstacles. Few have people.
   OpenCV's Qt window, which the tool can't control. If it happens, press `q` and
   restart; saved photos are kept.
 - A door: the frame's opening, not the wall around it. A double door is one box
-  per leaf.
+  per leaf. A doorway with a frame but no door in it is still a door, as in the
+  sim. An opening with no frame (a corridor junction, an archway) is not.
+- Exit signs are not room signs. The sim has none, so leave them unboxed.
 - An obstacle is a thing on the floor the robot would have to drive around:
   chairs, tables, desks, bins, boxes, planters, sofas. A table with its legs is
   one box. Skip anything mostly hidden or too small to box comfortably.

@@ -1,0 +1,48 @@
+% HydraNet-lite (Section VI-D): one frozen DINOv2-S, three trained heads.
+% Shapes are channels x height x width, from minifsd.perception.hydra.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=4pt]},
+    box/.style={draw=black!70, rounded corners=1pt, align=center,
+      minimum height=7mm, inner sep=2pt},
+    frozen/.style={box, fill=black!10},
+    trained/.style={box, fill=blue!12},
+    lbl/.style={font=\scriptsize, inner sep=1pt, align=center},
+    flow/.style={->, black!80},
+    line/.style={black!80},
+  ]
+  \node[lbl] (rgb) at (4.2, 0) {RGB, $238\times322$};
+  \node[frozen, minimum width=76mm] (dino) at (4.2, -0.9)
+    {\textbf{DINOv2-S} (ViT-S/14), frozen};
+  % Patch tokens of the last four blocks, concatenated.
+  \draw[line] (dino.south) -- node[lbl, right]
+    {last 4 blocks, $1536\times17\times23$} (4.2, -1.85);
+  \draw[line] (1.6, -1.85) -- (5.6, -1.85);
+
+  \node[trained, minimum width=26mm] (floor) at (1.6, -2.75)
+    {\textbf{Floor probe}\\BN, $1\times1$ conv};
+  \node[trained, minimum width=32mm] (neck) at (5.6, -2.75)
+    {\textbf{Neck}\\BN, $1\times1$ conv to 256,\\$\times2$ up, $3\times3$ conv};
+  \draw[flow] (1.6, -1.85) -- (floor.north);
+  \draw[flow] (5.6, -1.85) -- (neck.north);
+
+  \draw[line] (neck.south) -- node[lbl, right] {$256\times34\times46$}
+    (5.6, -3.85);
+  \draw[line] (4.3, -3.85) -- (7.0, -3.85);
+  \node[trained, minimum width=22mm] (depth) at (4.3, -4.55)
+    {\textbf{Depth}\\$1\times1$ conv};
+  \node[trained, minimum width=24mm] (boxes) at (7.0, -4.55)
+    {\textbf{Boxes}\\CenterNet heads};
+  \draw[flow] (4.3, -3.85) -- (depth.north);
+  \draw[flow] (7.0, -3.85) -- (boxes.north);
+
+  % Outputs, on one baseline.
+  \node[lbl, anchor=north] at (1.6, -5.25) {floor logits\\$2\times17\times23$};
+  \node[lbl, anchor=north] at (4.3, -5.25) {log depth\\$1\times34\times46$};
+  \node[lbl, anchor=north] at (7.0, -5.25)
+    {heatmaps (4), size (2),\\offset (2) at $34\times46$};
+  \draw[flow] (rgb) -- (dino.north);
+  \draw[flow] (floor.south) -- (1.6, -5.25);
+  \draw[flow] (depth.south) -- (4.3, -5.25);
+  \draw[flow] (boxes.south) -- (7.0, -5.25);
+\end{tikzpicture}

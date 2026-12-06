@@ -16,6 +16,10 @@
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{url}
+% Diagrams are TikZ in figures/*.tex: fonts match the text and diffs stay
+% readable.
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 
 \begin{document}
 
@@ -127,7 +131,19 @@ Jazzy~\cite{macenski2022ros2} and Nav2~\cite{macenski2020marathon}. All logic
 that does not need ROS sits in one Python package with its own tests: the
 world generator, the simulator wrapper, geometry, perception and evaluation.
 The ROS nodes only wrap it, so the same code runs in the robot, the data
-engine, training and the harness.
+engine, training and the harness. Figure~\ref{fig:system} shows the nodes
+and the messages between them.
+
+\begin{figure}[t]
+\centering
+\input{figures/system.tex}
+\caption{The running system. The camera models (shaded) turn each image into
+obstacle points for Nav2's local costmap and a floor mask for the safety
+monitor. The monitor passes Nav2's velocity commands to the robot or stops
+them. The simulator also sends odometry and transforms to every node, which
+the figure leaves out.}
+\label{fig:system}
+\end{figure}
 
 \subsection{World and Robot}
 
@@ -544,7 +560,17 @@ $1\times1$ convolution to 256 channels, upsampled to stride 7, then a
 $3\times3$ convolution) feeds the other two heads. Depth is one $1\times1$
 convolution to log depth, and boxes use CenterNet's
 heads~\cite{zhou2019objects}, a heatmap per class plus box size and centre
-offset.
+offset. Figure~\ref{fig:hydra} shows the layout.
+
+\begin{figure}[t]
+\centering
+\input{figures/hydra.tex}
+\caption{HydraNet-lite. The frozen backbone (grey) runs once per image, and
+only the heads (shaded) train. The floor probe reads the patch tokens
+directly, and the depth and box heads share a neck at twice that
+resolution.}
+\label{fig:hydra}
+\end{figure}
 
 Only the heads train, on v10 train and the COCO person images together. COCO
 does not label doors or signs, so those two heatmaps are masked out of the
@@ -813,10 +839,46 @@ The monitor misses anything that enters the blind strip after its floor was
 seen, such as a walker who steps in front of the robot. It also needs an
 accurate pose with each frame, which the simulator supplies exactly.
 
-% S3: the 20 missions with the parallel CoreML node, without and with the
-% monitor (runs/closed_loop/s3.jsonl via minifsd.eval.closed_loop): reached,
-% clean, median time, bumps and stops per mission, with M4.8's FP32 row for
-% what faster perception alone changed. F2: each fault with and without it.
+% S3: runs/closed_loop/s3.jsonl via minifsd.eval.closed_loop (2026-12-06).
+% PROVISIONAL: one run of each; two repeats are due overnight. F2: each fault
+% with and without the monitor.
+I reran the 20 missions of Section~\ref{sec:loop} on the robot's final
+perception, the parallel CoreML stack of Section~\ref{sec:e6}, once without
+the monitor and once with it (Table~\ref{tab:monitor}). The monitor halved the
+bumps, from 6.70 to 3.15 per mission, and it doubled the median time to
+24\,s, because the robot waits at each stop. It did not change how many rooms
+were reached. Mission by mission, the monitor had fewer bumps in 9 and more in
+2, and the robot finished 16 missions without a bump against 10. A sign test
+on 9 against 2 gives $p \approx 0.07$, so 20 missions cannot settle the
+effect.
+
+\begin{table}[t]
+\caption{The safety monitor: the same 20 missions as Table~\ref{tab:loop}.
+The first row is that table's camera row, on the slow FP32 stack. Stops
+per mission count each blocked stretch once.}
+\label{tab:monitor}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+% From runs/closed_loop/{results,s3}.jsonl via minifsd.eval.closed_loop.
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Stack & Monitor & Reached & Clean & Median s & Bumps & Stops \\
+\midrule
+FP32, 262\,ms & off & 17/20 & 14/20 & 13 & 2.00 & -- \\
+CoreML, 52\,ms & off & 13/20 & 10/20 & 12 & 6.70 & -- \\
+CoreML, 52\,ms & on & 13/20 & 11/20 & 24 & 3.15 & 2.85 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The faster stack did worse than the slow one without the monitor, with four
+fewer rooms reached and three times the bumps. I cannot yet separate its
+effect from chance. Walkers, message timing and CPU load all differ between
+runs, and the repeats are meant to measure that spread. Two missions show
+what the monitor misses. In one the robot bumped 21 times and the monitor
+never stopped it, which fits the blind strip above or a contact while
+turning. In the other it bumped 31 times despite 10 stops.
 
 \subsection{Real Photos}
 \label{sec:real}
