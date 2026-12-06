@@ -11,6 +11,8 @@ Start with the design, then the implementation plan for the current step.
 - [Repository layout](repo.md): where code and docs live.
 - [Real photo protocol](real-photo-protocol.md): how the real photo set is taken
   (heights, settings, counts, split).
+- [Labelling guide](labelling-guide.md): what to label in each real photo, and
+  the labelling tool's controls.
 - [Proposal](proposal/): the Nov 10 proposal PDF and pitch notes.
 
 ## Decisions
