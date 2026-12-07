@@ -38,7 +38,9 @@
   \end{scope}
 
   % (b) Top view, 2.2 cm per metre, the robot driving to the right.
-  \begin{scope}[shift={(0, -3.75)}, x=2.2cm, y=2.2cm]
+  % Shifted right so that its left edge lines up under (a): with both at
+  % x = 0 the figure was 9.6 pt wider than the column.
+  \begin{scope}[shift={(0.9, -3.75)}, x=2.2cm, y=2.2cm]
     \clip (-1.1, -0.85) rectangle (2.6, 0.85);
     % Floor seen in an earlier frame, from 0.8 m back (dashed outline),
     % and in the current one.

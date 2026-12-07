@@ -74,7 +74,7 @@ to~\ref{sec:e3});
 (Section~\ref{sec:e4});
 \item a closed-loop comparison of camera-only perception with the simulator's
 exact depth (Section~\ref{sec:loop}), and a perception stack brought from 290
-to 52\,ms per frame without retraining
+to 53\,ms per frame without retraining
 (Section~\ref{sec:e6}).
 \end{itemize}
 
@@ -206,7 +206,7 @@ effects run in the order a real sensor applies them. Blur comes first, then
 gain and noise, gamma, and JPEG compression.
 
 The engine also checks each camera pose. In the first version the camera
-could stand anywhere with 0.35\,m of clearance, and 10\% of frames showed
+could stand anywhere with 0.35\,m of clearance, and up to 10\% of frames showed
 less than 2\% floor because the camera faced a wall from half a metre away.
 Each pose now needs open floor for at least 1\,m beyond the point where the
 bottom of the view meets the floor. With this check, none of 10{,}000 frames
@@ -397,7 +397,7 @@ threads. $^\dagger$: on the Pareto front of nyuv2-val IoU against latency.}
 The fine-tuned network won on sim and frozen DINOv2 won on real rooms
 (Table~\ref{tab:e2}). On sim validation SegFormer reached 0.99 IoU against
 DINOv2's 0.96. On NYUv2, trained on v9, SegFormer reached 0.367, barely above
-the classical region-growing baseline at 0.333, while DINOv2 reached 0.467.
+the classical region-growing baseline at 0.333, while DINOv2 reached 0.466.
 SegFormer marked 21\% of each image as floor when the true share is 11\%, and
 only 42\% of what it called floor was floor. It called a kitchen counter, a
 bed and the shelves over a desk floor (Figure~\ref{fig:e2-overlays}). In v9
@@ -407,7 +407,7 @@ missed more floor than it wrongly added.
 
 I then retrained both models on v10, which adds furniture
 (Section~\ref{sec:data}). SegFormer gained the most, from 0.367 to 0.482 IoU
-and from 0.42 to 0.55 precision. DINOv2 rose from 0.467 to 0.516, with higher
+and from 0.42 to 0.55 precision. DINOv2 rose from 0.466 to 0.516, with higher
 precision and recall, and stayed the best model on real rooms. Sim scores
 hardly moved, and only the real validation images showed this gain.
 
@@ -423,8 +423,8 @@ all.}
 \label{fig:e2-overlays}
 \end{figure*}
 
-No learned floor model met the 50\,ms budget. DINOv2-S took 82\,ms per image
-and SegFormer-B0 130--135\,ms, against 3\,ms for the classical baseline
+No learned floor model met the 50\,ms budget. DINOv2-S took 80\,ms per image
+and SegFormer-B0 127\,ms, against 3\,ms for the classical baseline
 (Figure~\ref{fig:e2-front}). DINOv2 was faster despite six times the
 parameters. I did not profile why. One likely reason is that SegFormer's
 decoder works on a feature map a quarter of the input's size, while DINOv2's
@@ -698,7 +698,7 @@ Section~\ref{sec:monitor}.
 \label{sec:e6}
 
 In the closed loop the models ran in ONNX Runtime on the CPU, the runtime a
-robot without PyTorch would use. There the stack took 262\,ms at two threads,
+robot without PyTorch would use. There the stack took 263\,ms at two threads,
 222\,ms for the floor model, 21 for boxes and 19 for depth. That is five
 times the budget. The floor model is also slower in ONNX Runtime than in
 PyTorch, where it takes 80\,ms (Table~\ref{tab:e2}). A ViT is mostly large
@@ -764,9 +764,9 @@ take the whole floor graph. It runs 522 of the 534 operations, split into 13
 pieces with the CPU in between, and each hand-over costs time.
 
 With CoreML for all three models the stack took 126\,ms at one or two threads
-and 119 at four, where the CPU depth model edges ahead. That is two and a half
-times faster than ONNX Runtime on the CPU and still two and a half times over
-the budget. The floor model was 100\,ms of it, so I tried two more changes: a
+and 119 at four, where the CPU depth model edges ahead. That is about twice as
+fast as ONNX Runtime on the CPU and still two and a half times over the
+budget. The floor model was 100\,ms of it, so I tried two more changes: a
 smaller input for the floor model, and running the three models at the same
 time.
 
@@ -777,8 +777,8 @@ each through CoreML in one session. The rule, fixed before the runs, kept the
 smallest input within 0.01 IoU of the full one. Only $196\times266$ passed,
 losing 0.0007; the two smaller inputs lost 0.014 and 0.022. With it the stack
 took 101\,ms at two threads, against 126\,ms with the full input. The full
-input took 118\,ms in this session and 100\,ms in Table~\ref{tab:e6}. Timings
-on the laptop drifted by up to 18\% between sessions, so I compare inputs only
+input took 118\,ms in this session and 99\,ms in Table~\ref{tab:e6}. Timings
+on the laptop drifted by up to 19\% between sessions, so I compare inputs only
 within one session.
 
 \begin{table}[t]
@@ -812,7 +812,7 @@ and its line ends at that run's p95.}
 \end{figure}
 
 Running the three models in parallel cut the stack's time from 93\,ms to
-52\,ms (p50). The models need nothing from each other until the depth scale is
+53\,ms (p50). The models need nothing from each other until the depth scale is
 fitted, and ONNX Runtime releases Python's interpreter lock while a model
 runs, so three threads can run them at once. I timed the whole pipeline,
 models and geometry, on 100 nyuv2-val frames at the robot camera's
@@ -880,7 +880,7 @@ the monitor and once with it (Table~\ref{tab:monitor}). The monitor halved the
 bumps, from 6.70 to 3.15 per mission, and it doubled the median time to
 24\,s, because the robot waits at each stop. It did not change how many rooms
 were reached. Mission by mission, the monitor had fewer bumps in 9 and more in
-2, and the robot finished 16 missions without a bump against 10. A sign test
+2, and 16 missions had no bump, against 10. A sign test
 on 9 against 2 gives $p \approx 0.07$, so 20 missions cannot settle the
 effect.
 
@@ -897,9 +897,9 @@ per mission count each blocked stretch once.}
 \toprule
 Stack & Monitor & Reached & Clean & Median s & Bumps & Stops \\
 \midrule
-FP32, 262\,ms & off & 17/20 & 14/20 & 13 & 2.00 & -- \\
-CoreML, 52\,ms & off & 13/20 & 10/20 & 12 & 6.70 & -- \\
-CoreML, 52\,ms & on & 13/20 & 11/20 & 24 & 3.15 & 2.85 \\
+FP32, 290\,ms & off & 17/20 & 14/20 & 13 & 2.00 & -- \\
+CoreML, 53\,ms & off & 13/20 & 10/20 & 12 & 6.70 & -- \\
+CoreML, 53\,ms & on & 13/20 & 11/20 & 24 & 3.15 & 2.85 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1013,7 +1013,7 @@ monitor does not use depth; it relies on the floor mask.
 
 I met the edge budget almost entirely without retraining. Moving the models
 from the CPU to CoreML, shrinking the floor model's input and running the
-three models in parallel took the stack from 290 to about 52\,ms, against a
+three models in parallel took the stack from 290 to about 53\,ms, against a
 budget of 50. Only the input size touched accuracy, by 0.0007 IoU.
 
 The work has limits that the numbers above do not show. The robot used the
