@@ -4,8 +4,8 @@
 # a cut-down copy of wait_until_quiet alone triggers it. A false positive.
 # shellcheck disable=SC2218
 #
-# The overnight batch of 2026-12-06: E6.4 cool and hot, two repeats of S3,
-# F2, then S5c. About 5.5 to 6 hours, with nobody at the Mac.
+# The overnight batch of 2026-12-06: E6.4 cool and hot, S5c, two repeats of
+# S3, then F2. About 5.5 to 6 hours, with nobody at the Mac.
 #
 # Usage, from the repo root, plugged in, other apps closed:
 #   caffeinate -i bash scripts/overnight.sh 2>&1 | tee runs/overnight.log
@@ -89,6 +89,13 @@ main() {
   step "E6.4 hot" pixi run python -m minifsd.eval.stack \
     --variant picked --label e6.4-hot --heat 600
 
+  # S5c before the S3 repeats: it is new, while they firm up a number
+  # already in the report, so it shouldn't be the step a short night cuts.
+  # Two openings per floor, the monitor off and on, S3's seeds.
+  wait_until_quiet
+  step "S5c drops" run_closed_loop --monitor off on --drops 2 \
+    --out "${LOOP}/s5.jsonl"
+
   local repeat
   for repeat in 2 3; do
     wait_until_quiet
@@ -108,11 +115,6 @@ main() {
       --seeds 0 1 2 --fault "${fault}" ${flags[@]+"${flags[@]}"} \
       --out "${LOOP}/f2.jsonl"
   done <<<"${F2_FAULTS}"
-
-  # S5c: two openings per floor, the monitor off and on, S3's seeds.
-  wait_until_quiet
-  step "S5c drops" run_closed_loop --monitor off on --drops 2 \
-    --out "${LOOP}/s5.jsonl"
 
   log "all done, load $(load_1m)"
 }
