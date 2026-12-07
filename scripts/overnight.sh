@@ -5,7 +5,8 @@
 # shellcheck disable=SC2218
 #
 # The overnight batch of 2026-12-06: E6.4 cool and hot, S5c, two repeats of
-# S3, then F2. About 5.5 to 6 hours, with nobody at the Mac.
+# S3, F2, then the floor models on the real val photos (floor 15). About 6
+# hours, with nobody at the Mac.
 #
 # Usage, from the repo root, plugged in, other apps closed:
 #   caffeinate -i bash scripts/overnight.sh 2>&1 | tee runs/overnight.log
@@ -20,6 +21,15 @@ readonly COOL_SECONDS="${COOL_SECONDS:-60}"
 # log says so, and the step's numbers are read with that in mind.
 readonly MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-1200}"
 readonly LOOP="runs/closed_loop"
+readonly REAL_VAL_OUT="runs/harness/real-val.jsonl"
+# Floor models on floor 15 (real-val), for the Real Photos table: the
+# baseline, the two v10 retrains, and DINOv2 at the robot's 196 px too.
+readonly REAL_VAL_RUNS="
+floor-classical
+floor-segformer-b0-v10
+floor-dinov2-s-v10
+floor-dinov2-s-v10 --input-size 196
+"
 # F2's cells (decided 2026-12-06): each fault on from the start of the run,
 # one depth scale below 1 (false obstacles) and one above (obstacles
 # pushed away), as F1 found.
@@ -115,6 +125,17 @@ main() {
       --seeds 0 1 2 --fault "${fault}" ${flags[@]+"${flags[@]}"} \
       --out "${LOOP}/f2.jsonl"
   done <<<"${F2_FAULTS}"
+
+  local candidate sizing
+  while read -r candidate sizing; do
+    [[ -z "${candidate}" ]] && continue
+    flags=()
+    read -r -a flags <<<"${sizing}"
+    wait_until_quiet
+    step "real-val ${candidate} ${sizing}" pixi run -e cv python \
+      -m minifsd.eval.harness --candidate "${candidate}" \
+      --dataset real-val --out "${REAL_VAL_OUT}" ${flags[@]+"${flags[@]}"}
+  done <<<"${REAL_VAL_RUNS}"
 
   log "all done, load $(load_1m)"
 }
