@@ -24,9 +24,10 @@ report's table.
 
 import dataclasses
 import json
+import math
 import pathlib
 import statistics
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
@@ -237,6 +238,103 @@ def markdown(rows: Sequence[Row]) -> str:
             line += f" {r.falls_per_mission:.2f} |"
         lines.append(line)
     return "\n".join(lines) + "\n"
+
+
+@dataclasses.dataclass(frozen=True)
+class Pairs:
+    """The same missions with the monitor off and on, compared one by one.
+
+    Attributes:
+        better: Missions that scored lower with the monitor on.
+        worse: Missions that scored higher with it on.
+        ties: Missions that scored the same.
+    """
+
+    better: int
+    worse: int
+    ties: int
+
+
+def paired(
+    missions: Sequence[Mission], score: Callable[[Mission], float]
+) -> Pairs:
+    """Compares each mission run with the monitor off to the same one on.
+
+    A pair is the same condition, fault, seed and room. Give it the
+    missions of one run (one file); for repeats, pair each run on its own
+    and add the counts, since the same mission appears once per run. A
+    mission without its partner, as when a night's run was cut short, is
+    left out.
+
+    Args:
+        missions: One run's records.
+        score: Lower is better, e.g. collisions, or falls for S5c.
+
+    Raises:
+        ValueError: If a mission appears twice with the same monitor.
+    """
+    runs: dict[tuple[object, ...], Mission] = {}
+    for m in missions:
+        key = (m.condition, m.fault, m.seed, m.room, m.monitor)
+        if key in runs:
+            raise ValueError(f"seed {m.seed} room {m.room} appears twice")
+        runs[key] = m
+    better = worse = ties = 0
+    for (*mission, monitor), off in runs.items():
+        on = runs.get((*mission, True))
+        if monitor or on is None:
+            continue
+        a, b = score(off), score(on)
+        better += b < a
+        worse += b > a
+        ties += b == a
+    return Pairs(better, worse, ties)
+
+
+def sign_test(better: int, worse: int) -> float:
+    """Two-sided exact sign test on paired counts; ties left out.
+
+    How likely a split at least this uneven is if the monitor made no
+    difference, so each pair is a fair coin.
+    """
+    n = better + worse
+    tail = sum(math.comb(n, k) for k in range(min(better, worse) + 1))
+    return min(1.0, 2.0 * tail / float(2**n))
+
+
+def latex(rows: Sequence[Row], names: Sequence[str]) -> list[str]:
+    """Table rows in the report's form (Table tab:monitor).
+
+    Columns: name, monitor, reached, clean, median seconds, bumps and
+    stops per mission, and falls per mission when any row has a fall.
+
+    Args:
+        rows: From summarize.
+        names: The first column, one per row (stack, fault, or "exposed").
+    """
+    falls = any(r.falls_per_mission for r in rows)
+    lines = []
+    for r, name in zip(rows, names, strict=True):
+        n = r.missions
+        median = "--" if r.median_seconds is None else f"{r.median_seconds:.0f}"
+        stops = (
+            "--"
+            if r.stops_per_mission is None
+            else f"{r.stops_per_mission:.2f}"
+        )
+        cells = [
+            name,
+            "on" if r.monitor else "off",
+            f"{round(r.success_rate * n)}/{n}",
+            f"{round(r.clean_success_rate * n)}/{n}",
+            median,
+            f"{r.collisions_per_mission:.2f}",
+            stops,
+        ]
+        if falls:
+            cells.append(f"{r.falls_per_mission:.2f}")
+        lines.append(" & ".join(cells) + " \\\\")
+    return lines
 
 
 def outcome_of(status: Sequence[str], room: int) -> str | None:

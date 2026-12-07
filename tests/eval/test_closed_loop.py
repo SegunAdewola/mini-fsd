@@ -311,3 +311,82 @@ def test_exposure_is_unknown_without_a_start_and_false_without_drops() -> None:
         "model", 0, room, "succeeded", 40.0, 0, start_x=1.0, start_y=0.0
     )
     assert closed_loop.is_exposed(calm, plan) is False
+
+
+# Results for the report: paired comparisons and LaTeX rows.
+def _run(
+    room: int,
+    monitor: bool,
+    collisions: int,
+    outcome: str = "succeeded",
+    **kw: object,
+) -> closed_loop.Mission:
+    return closed_loop.Mission(
+        "model",
+        0,
+        room,
+        outcome,
+        40.0,
+        collisions,
+        monitor=monitor,
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+def test_the_sign_test_matches_s3s_hand_count() -> None:
+    # 9 missions better with the monitor, 2 worse: p = 2 * 67 / 2048.
+    assert closed_loop.sign_test(9, 2) == pytest.approx(134 / 2048)
+    assert closed_loop.sign_test(0, 0) == 1.0
+
+
+@given(st.integers(0, 40), st.integers(0, 40))
+def test_the_sign_test_is_a_symmetric_probability(a: int, b: int) -> None:
+    p = closed_loop.sign_test(a, b)
+    assert 0.0 < p <= 1.0
+    assert p == closed_loop.sign_test(b, a)
+
+
+def test_pairs_count_where_the_monitor_did_better_worse_or_the_same() -> None:
+    missions = [
+        _run(101, False, 3),
+        _run(101, True, 1),  # better
+        _run(102, False, 0),
+        _run(102, True, 2),  # worse
+        _run(103, False, 1),
+        _run(103, True, 1),  # tie
+        _run(104, False, 5),  # no partner: the run was cut short
+    ]
+    pairs = closed_loop.paired(missions, score=lambda m: m.collisions)
+    assert pairs == closed_loop.Pairs(better=1, worse=1, ties=1)
+
+
+def test_pairs_keep_faults_apart() -> None:
+    missions = [
+        _run(101, False, 3, fault="blackout"),
+        _run(101, True, 1, fault="delay 0.8 s"),
+    ]
+    assert closed_loop.paired(missions, lambda m: m.collisions) == (
+        closed_loop.Pairs(0, 0, 0)
+    )
+
+
+def test_a_mission_run_twice_in_one_file_is_refused() -> None:
+    twice = [_run(101, False, 3), _run(101, False, 1), _run(101, True, 0)]
+    with pytest.raises(ValueError, match="101"):
+        closed_loop.paired(twice, lambda m: m.collisions)
+
+
+def test_latex_rows_read_like_the_monitor_table() -> None:
+    rows = closed_loop.summarize(
+        [_run(101, True, 2, stops=3), _run(102, True, 0, stops=1)]
+    )
+    (line,) = closed_loop.latex(rows, names=["CoreML, 52\\,ms"])
+    assert line == "CoreML, 52\\,ms & on & 2/2 & 1/2 & 40 & 1.00 & 2.00 \\\\"
+
+
+def test_latex_rows_add_falls_when_any_row_has_one() -> None:
+    rows = closed_loop.summarize(
+        [_run(101, False, 0), _run(102, False, 0, falls=1, outcome="fell")]
+    )
+    (line,) = closed_loop.latex(rows, names=["exposed"])
+    assert line == "exposed & off & 1/2 & 1/2 & 40 & 0.00 & -- & 0.50 \\\\"
