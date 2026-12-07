@@ -5,7 +5,7 @@
 # shellcheck disable=SC2218
 #
 # The overnight batch of 2026-12-06: E6.4 cool and hot, S5c, two repeats of
-# S3, F2, then the floor models on the real val photos (floor 15). About 6
+# S3, F2, then the floor models and detectors on the real val photos. About 6
 # hours, with nobody at the Mac.
 #
 # Usage, from the repo root, plugged in, other apps closed:
@@ -22,13 +22,16 @@ readonly COOL_SECONDS="${COOL_SECONDS:-60}"
 readonly MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-1200}"
 readonly LOOP="runs/closed_loop"
 readonly REAL_VAL_OUT="runs/harness/real-val.jsonl"
-# Floor models on floor 15 (real-val), for the Real Photos table: the
-# baseline, the two v10 retrains, and DINOv2 at the robot's 196 px too.
+# Floor models and detectors on floor 15 (real-val), for the Real Photos
+# table: the floor baseline, the two v10 retrains, DINOv2 at the robot's
+# 196 px too, and E1's two detectors on the hand-drawn boxes.
 readonly REAL_VAL_RUNS="
 floor-classical
 floor-segformer-b0-v10
 floor-dinov2-s-v10
 floor-dinov2-s-v10 --input-size 196
+detect-yolo26n
+detect-rfdetr-nano
 "
 # F2's cells (decided 2026-12-06): each fault on from the start of the run,
 # one depth scale below 1 (false obstacles) and one above (obstacles
