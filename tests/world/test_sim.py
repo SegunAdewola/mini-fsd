@@ -518,5 +518,34 @@ def test_the_camera_sees_no_floor_through_an_opening() -> None:
     before = rows(AHEAD.x_min - 0.1, PLAN.spawn.x + 1.2)
     assert over_hole and before
     assert not mask[over_hole, col].any()
-    assert (depth[over_hole, col] > 3.0).all()  # down to the lower floor
+    # Past where the floor would be: down into the hole (S4d replaced "past
+    # 3 m", which pinned the old render's bare lower floor).
+    floor_at = k.fy * mjcf.CAMERA_HEIGHT / (np.array(over_hole) - k.cy)
+    assert (depth[over_hole, col] > floor_at + 0.05).all()
     assert mask[before, col].all()
+
+
+@pytest.mark.gl
+def test_through_an_opening_the_camera_sees_the_far_shaft_wall() -> None:
+    s = sim.Sim(PLAN, openings=[AHEAD])
+    k = s.intrinsics()
+    seg = s.render_segmentation()
+    col = round(k.cx)
+    cam = PLAN.spawn.x
+    top = math.ceil(
+        k.cy + k.fy * mjcf.CAMERA_HEIGHT / (AHEAD.x_max - 0.1 - cam)
+    )
+    bottom = math.floor(
+        k.cy + k.fy * mjcf.CAMERA_HEIGHT / (AHEAD.x_min + 0.1 - cam)
+    )
+    names = {s.model.geom(int(g)).name for g in seg[top : bottom + 1, col]}
+    # A 3 m shaft: every ray into the hole meets its far wall first.
+    assert names == {mjcf.shaft_wall_name(0, "far")}
+    assert not any(mjcf.is_floor_geom(n) for n in names)
+
+
+def test_a_fallen_robot_touches_nothing_in_the_shaft() -> None:
+    s = sim.Sim(PLAN, openings=[AHEAD])
+    _drive(s, 0.5, 0.0, 6.0)
+    assert s.fallen
+    assert s.robot_touching() == []

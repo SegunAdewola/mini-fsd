@@ -37,6 +37,13 @@ LOWER_FLOOR_DEPTH = 3.0  # metres below the floor, seen through openings
 # and the floor mask labels that face floor. At 1 cm the band it fills is a
 # few centimetres of the hole's far edge; at 5 cm it was several rows.
 SLAB_THICKNESS = 0.01
+# S4d: each opening is lined with four shaft walls down to the lower floor,
+# so the camera sees a pit, not a grey patch on the floor. The lower floor
+# is dark, as the bottom of an unlit pit is.
+SHAFT_WALL_THICKNESS = 0.02
+SHAFT_SIDES = ("near", "far", "left", "right")  # x_min, x_max, y_max, y_min
+SHAFT_RGBA = "0.30 0.30 0.30 1"
+LOWER_FLOOR_RGBA = "0.06 0.06 0.06 1"
 JOINTS = ("base_x", "base_y", "base_yaw")
 ACTUATORS = ("vel_x", "vel_y", "vel_yaw")
 CAMERA = "front_camera"
@@ -279,12 +286,53 @@ def is_floor_geom(name: str | None) -> bool:
     return name is not None and (name == FLOOR or name.startswith(FLOOR + "_"))
 
 
+def shaft_wall_name(opening: int, side: str) -> str:
+    """The geom name of one shaft wall, e.g. shaft_0_far (S4d).
+
+    Args:
+        opening: The opening's index.
+        side: One of SHAFT_SIDES, named as seen driving along +x.
+    """
+    return f"shaft_{opening}_{side}"
+
+
+def _add_shaft(world: ET.Element, i: int, o: "drops.Rect") -> None:
+    """Four walls lining opening i from under the slabs to the lower floor.
+
+    Each wall sits just outside the opening, under the slab around it, so
+    its inner face is flush with the opening's edge and its top is hidden.
+    """
+    t = SHAFT_WALL_THICKNESS
+    top, bottom = -SLAB_THICKNESS, -LOWER_FLOOR_DEPTH
+    # (x_min, y_min, x_max, y_max) of each wall's footprint.
+    footprints = {
+        "near": (o.x_min - t, o.y_min - t, o.x_min, o.y_max + t),
+        "far": (o.x_max, o.y_min - t, o.x_max + t, o.y_max + t),
+        "left": (o.x_min, o.y_max, o.x_max, o.y_max + t),
+        "right": (o.x_min, o.y_min - t, o.x_max, o.y_min),
+    }
+    for side in SHAFT_SIDES:
+        x0, y0, x1, y1 = footprints[side]
+        ET.SubElement(
+            world,
+            "geom",
+            name=shaft_wall_name(i, side),
+            type="box",
+            size=_fmt((x1 - x0) / 2, (y1 - y0) / 2, (top - bottom) / 2),
+            pos=_fmt((x0 + x1) / 2, (y0 + y1) / 2, (top + bottom) / 2),
+            rgba=SHAFT_RGBA,
+            contype="0",
+            conaffinity="0",
+        )
+
+
 def _add_floor_slabs(
     world: ET.Element,
     plan: floor_plan.FloorPlan,
     slabs: Sequence["drops.Rect"],
+    openings: Sequence["drops.Rect"],
 ) -> None:
-    """The floor as slabs with their tops at z = 0, and a floor below."""
+    """The floor as slabs, a shaft under each opening, a floor below."""
     for i, r in enumerate(slabs):
         ET.SubElement(
             world,
@@ -312,10 +360,12 @@ def _add_floor_slabs(
         type="plane",
         size=_fmt(plan.length, plan.length, 0.1),
         pos=_fmt(plan.length / 2, 0, -LOWER_FLOOR_DEPTH),
-        rgba="0.35 0.35 0.35 1",
+        rgba=LOWER_FLOOR_RGBA,
         contype="0",
         conaffinity="0",
     )
+    for i, o in enumerate(openings):
+        _add_shaft(world, i, o)
 
 
 def build_mjcf(
@@ -324,6 +374,7 @@ def build_mjcf(
     appearance: Appearance = DEFAULT_APPEARANCE,
     people: Sequence[tuple[float, float]] = (),
     floor_slabs: Sequence["drops.Rect"] | None = None,
+    openings: Sequence["drops.Rect"] = (),
 ) -> str:
     """Returns MJCF XML for the floor plan with the robot at its spawn.
 
@@ -339,6 +390,8 @@ def build_mjcf(
         floor_slabs: None for the plain floor plane. With openings (S4a),
             the floor is these slabs instead (drops.floor_slabs over
             floor_area), with a lower floor LOWER_FLOOR_DEPTH below.
+        openings: The holes the slabs leave, each lined with a shaft
+            (S4d). Only drawn with floor_slabs.
 
     Returns:
         The model as an XML string, ready for mujoco.MjModel.from_xml_string.
@@ -419,7 +472,7 @@ def build_mjcf(
             conaffinity="0",
         )
     else:
-        _add_floor_slabs(world, plan, floor_slabs)
+        _add_floor_slabs(world, plan, floor_slabs, openings)
 
     glass = _glass_walls(plan, appearance.glass_share)
     for i, wall in enumerate(plan.walls):

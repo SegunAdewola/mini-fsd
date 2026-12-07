@@ -112,7 +112,12 @@ class Sim:
         )
         self.model = mujoco.MjModel.from_xml_string(
             mjcf.build_mjcf(
-                plan, self.clutter, appearance, self._crowd.positions(), slabs
+                plan,
+                self.clutter,
+                appearance,
+                self._crowd.positions(),
+                slabs,
+                self.openings,
             )
         )
         self._fallen = False
