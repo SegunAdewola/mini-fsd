@@ -13,6 +13,8 @@ Start with the design, then the implementation plan for the current step.
   (heights, settings, counts, split).
 - [Labelling guide](labelling-guide.md): what to label in each real photo, and
   the labelling tool's controls.
+- [Demo notes](demo.md): the Dec 15 running order, fallbacks, numbers to quote
+  and questions to expect.
 - [Proposal](proposal/): the Nov 10 proposal PDF and pitch notes.
 
 ## Decisions
@@ -31,6 +33,7 @@ its consequences and the alternatives that were rejected.
 - [0008 Train YOLO26n with Ultralytics, keep the repo Apache-2.0](decisions/0008-ultralytics-agpl.md)
 - [0009 Model the compute budgets with thread caps, not Docker](decisions/0009-thread-cap-budget-profiles.md)
 - [0010 Let the safety monitor drive only onto floor it has seen](decisions/0010-safety-monitor-floor-memory.md)
+- [0011 Count a fall from geometry, not physics](decisions/0011-geometric-falls.md)
 
 ## Learning
 
