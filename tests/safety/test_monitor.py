@@ -72,6 +72,9 @@ def test_floor_never_seen_is_not_driven_onto() -> None:
     assert not _clear(memory, away, TOP_SPEED)
 
 
+# One FloorMemory.see per example, about 50 ms alone; under the full suite's
+# load an example went past Hypothesis's 200 ms default once (2026-12-06).
+@settings(deadline=None)
 @given(
     st.floats(1.2, 2.2),  # obstacle base, metres ahead of the start
     st.floats(0.05, TOP_SPEED),
