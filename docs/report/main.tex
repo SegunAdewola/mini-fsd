@@ -912,6 +912,48 @@ what the monitor misses. In one the robot bumped 21 times and the monitor
 never stopped it, which fits the blind strip above or a contact while
 turning. In the other it bumped 31 times despite 10 stops.
 
+\subsection{Drops}
+\label{sec:drops}
+
+A drop is an opening in the floor, such as a stairwell, that the map does not
+show. Depth does not help with one. The points it returns through the opening
+lie below the floor, and the costmap ignores points below the floor, so the
+floor mask is the only defence. I cut openings 0.6 to 1.2\,m on a side into
+the hallway floor. They are placed at random, at least 1.5\,m from the spawn
+so that none falls inside the ring the monitor starts out trusting, never in
+front of a door, and never so that a room is cut off. The planar base cannot
+fall, so a fall is counted from geometry: once the robot's centre is over an
+opening, more than half of it is past the edge, and the simulator holds it
+still for the rest of the run. A mission counts as exposed when an opening
+lies on the stretch of hallway between its start and its goal.
+
+The first openings showed the floor below as a flat, evenly lit grey patch
+(Figure~\ref{fig:drops}, top). The floor model called 91 to 100\% of the
+pixels inside them floor at every distance from 0.5 to 2.5\,m. It had never
+seen an opening, but the render gave it little to go on, since nothing in it
+looked like a drop. I lined each opening with walls down to a dark floor 3\,m
+below, so that it looks like a pit. The model then called 28 to 91\% of those
+pixels floor, depending on distance, and it also lost some of the real floor
+around the opening. A cell counts as not floor if any of its pixels does, so
+a partial detection can still stop the robot.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/drops.pdf}
+\caption{An opening 1.07\,m ahead of the robot, and the floor model's mask.
+Blue: floor found. Orange: floor called where there is none. Top: drawn as a
+flat lower floor, the opening is called floor throughout. Bottom: drawn as a
+pit, its middle is no longer called floor, but its sides still are.}
+\label{fig:drops}
+\end{figure}
+
+% S5c: runs/closed_loop/s5.jsonl, due overnight. Model perception, monitor
+% off and on, drops:=2, seeds 0-4 x 4 rooms, paired. Table: all missions and
+% exposed missions; reached, falls, stops, median s. Text: does the monitor
+% turn falls into stops, and at what cost in stops on real floor. Nav2 still
+% plans through an opening the monitor stops at, so later missions past it
+% time out: a limit of a monitor that can only refuse.
+
 \subsection{Real Photos}
 \label{sec:real}
 
