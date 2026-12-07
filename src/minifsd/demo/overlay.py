@@ -47,30 +47,33 @@ def draw_floor(rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def draw_boxes(
-    rgb: np.ndarray, boxes: Sequence[detection.Detection]
+    rgb: np.ndarray, boxes: Sequence[detection.Detection], scale: float = 1.0
 ) -> np.ndarray:
     """Outlines each box in its class's colour, labelled with its score.
 
     Args:
         rgb: (H, W, 3) uint8.
         boxes: Detections in this image's pixels.
+        scale: Line width and label size, 1 for a 320 x 240 frame; the
+            demo raises it for full-size photos.
 
     Returns:
         A new (H, W, 3) uint8 image.
     """
     out = np.ascontiguousarray(rgb.copy())
+    thickness = max(1, round(scale))
     for box in boxes:
         colour = BOX_RGB.get(box.category, (255, 255, 255))
         x0, y0 = round(box.x), round(box.y)
         x1, y1 = round(box.x + box.w), round(box.y + box.h)
-        cv2.rectangle(out, (x0, y0), (x1, y1), colour, 1)
+        cv2.rectangle(out, (x0, y0), (x1, y1), colour, thickness)
         cv2.putText(
             out,
             f"{box.category} {box.score:.2f}",
-            (x0, max(y0 - 2, 8)),
+            (x0, max(y0 - 2 * thickness, round(8 * scale))),
             cv2.FONT_HERSHEY_PLAIN,
-            0.7,
+            0.7 * scale,
             colour,
-            1,
+            thickness,
         )
     return out

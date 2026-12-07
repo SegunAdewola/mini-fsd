@@ -61,8 +61,46 @@ def variant(name: str, parallel: bool | None = None) -> Variant:
     return dataclasses.replace(found, parallel=parallel)
 
 
+def files(name: str) -> list[str]:
+    """The model files a variant loads, relative to the models folder."""
+    return [variant(name).floor_file, DEPTH_MODEL, DETECT_MODEL]
+
+
+def models(
+    folder: pathlib.Path, name: str, threads: int
+) -> tuple[pipeline.Floor, pipeline.Depth, pipeline.Detect]:
+    """Loads the variant's three models as functions of an RGB image.
+
+    Args:
+        folder: The folder holding the exported models.
+        name: A key of VARIANTS.
+        threads: ONNX Runtime's CPU thread cap per model (ADR 0009).
+
+    Returns:
+        (floor, depth, detect), as Pipeline takes them. The demo (M6.2)
+        uses them on their own, since a phone photo has no known camera
+        height for the pipeline's metric depth.
+
+    Raises:
+        ValueError: For an unknown variant.
+    """
+    v = variant(name)
+    cache = folder / COREML_CACHE
+    return (
+        onnx_models.OnnxFloor(
+            folder / v.floor_file, threads, v.coreml, cache
+        ).predict,
+        onnx_models.OnnxDepth(
+            folder / DEPTH_MODEL, threads, v.coreml, cache
+        ).predict,
+        detect_onnx.OnnxDetector(
+            folder / DETECT_MODEL, threads, coreml=v.coreml, cache=cache
+        ).predict,
+    )
+
+
 def build(
-    models: pathlib.Path,
+    models_dir: pathlib.Path,
     name: str,
     threads: int,
     parallel: bool | None = None,
@@ -70,7 +108,7 @@ def build(
     """Loads the variant's three models into a Pipeline.
 
     Args:
-        models: The folder holding the exported models.
+        models_dir: The folder holding the exported models.
         name: A key of VARIANTS.
         threads: ONNX Runtime's CPU thread cap per model (ADR 0009).
         parallel: Overrides the variant's order (E6.6 times both).
@@ -79,17 +117,11 @@ def build(
         ValueError: For an unknown variant.
     """
     v = variant(name, parallel)
-    cache = models / COREML_CACHE
+    floor, depth, detect = models(models_dir, name, threads)
     return pipeline.Pipeline(
-        floor=onnx_models.OnnxFloor(
-            models / v.floor_file, threads, v.coreml, cache
-        ).predict,
-        depth=onnx_models.OnnxDepth(
-            models / DEPTH_MODEL, threads, v.coreml, cache
-        ).predict,
-        detect=detect_onnx.OnnxDetector(
-            models / DETECT_MODEL, threads, coreml=v.coreml, cache=cache
-        ).predict,
+        floor=floor,
+        depth=depth,
+        detect=detect,
         fallback=FALLBACK,
         parallel=v.parallel,
     )

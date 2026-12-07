@@ -75,3 +75,15 @@ def test_each_class_has_its_own_colour() -> None:
         for c in overlay.BOX_RGB
     }
     assert len(colours) == len(overlay.BOX_RGB)
+
+
+def test_lines_thicken_with_the_scale_asked() -> None:
+    # A 12-megapixel photo needs thicker lines than a 320 x 240 frame.
+    rgb = np.zeros((400, 400, 3), np.uint8)
+    box = detection.Detection("door", 100.0, 100.0, 200.0, 200.0, 0.9)
+    thin = overlay.draw_boxes(rgb, [box])
+    thick = overlay.draw_boxes(rgb, [box], scale=6.0)
+    assert (
+        thick[200, 100:120].any(axis=1).sum()
+        > thin[200, 100:120].any(axis=1).sum()
+    )
