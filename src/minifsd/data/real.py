@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 
 from minifsd.data import real_labels
+from minifsd.eval import detection
 
 SPLITS = {"floor-15": "val", "floor-14": "test", "floor-02": "test"}
 # 4:3, like the photos and like NYUv2's frames, so the harness's timings on
@@ -57,6 +58,8 @@ class Sample:
         rgb: (H, W, 3) uint8.
         floor: (H, W) bool, True on the floor.
         labeled: (H, W) bool, all True: every pixel was labelled.
+        truth: The hand-drawn boxes, scaled with the photo, for scoring
+            detectors on the same photos.
     """
 
     index: int
@@ -64,6 +67,7 @@ class Sample:
     rgb: np.ndarray
     floor: np.ndarray
     labeled: np.ndarray
+    truth: list[detection.Truth] = dataclasses.field(default_factory=list)
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -215,12 +219,19 @@ def load(
             interpolation=cv2.INTER_AREA,
         )
         floor = shrink_mask(labels.floor, size)
+        # Boxes were drawn on the full photo; shrink them as the photo was.
+        sx, sy = size[0] / bgr.shape[1], size[1] / bgr.shape[0]
+        truth = [
+            detection.Truth(b.category, b.x * sx, b.y * sy, b.w * sx, b.h * sy)
+            for b in labels.boxes
+        ]
         yield Sample(
             index=index,
             file=str(path.relative_to(root)),
             rgb=rgb,
             floor=floor,
             labeled=np.ones_like(floor),
+            truth=truth,
         )
 
 

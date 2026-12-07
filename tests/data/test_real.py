@@ -13,7 +13,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from minifsd.data import real, real_labels
+from minifsd.data import boxes, real, real_labels
+from minifsd.eval import detection, harness
 
 WIDTH, HEIGHT = 80, 60  # 4:3, as the phone's photos are
 
@@ -24,6 +25,7 @@ def _photo(
     seed: int = 0,
     size: tuple[int, int] = (WIDTH, HEIGHT),
     labelled: bool = True,
+    found: tuple[boxes.Box2D, ...] = (),
 ) -> pathlib.Path:
     """A random PNG (lossless, so its hash is stable) with a floor mask."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -34,7 +36,7 @@ def _photo(
     if labelled:
         floor = np.zeros((height, width), bool)
         floor[height // 2 :] = True  # the bottom half is floor
-        real_labels.save(path, real_labels.Labels(floor, []))
+        real_labels.save(path, real_labels.Labels(floor, list(found)))
     return path
 
 
@@ -190,3 +192,57 @@ def test_the_freeze_command_writes_the_manifest_and_counts_floors(
     assert real.read_manifest(manifest) == real.freeze(root)
     out = capsys.readouterr().out
     assert "floor 14 (test): 2" in out and "floor 15 (val): 2" in out
+
+
+DOOR = boxes.Box2D("door", "door_0", x=8, y=6, w=40, h=30, pixels=1200)
+SIGN = boxes.Box2D("room_sign", "sign_0", x=60, y=10, w=8, h=4, pixels=32)
+
+
+def test_boxes_scale_with_the_photo_and_keep_their_class(
+    tmp_path: pathlib.Path,
+) -> None:
+    root = tmp_path / "raw"
+    _photo(root / "floor-15", "a.png", found=(DOOR, SIGN))
+    (sample,) = real.load(root, "val", manifest=None, size=(40, 30))
+    # 80 x 60 shrunk to 40 x 30: every coordinate halves.
+    assert sample.truth == [
+        detection.Truth("door", 4.0, 3.0, 20.0, 15.0),
+        detection.Truth("room_sign", 30.0, 5.0, 4.0, 2.0),
+    ]
+
+
+def test_a_photo_without_boxes_has_no_truth(tmp_path: pathlib.Path) -> None:
+    root = _root(tmp_path)
+    assert all(s.truth == [] for s in real.load(root, "val", manifest=None))
+
+
+def test_test_photos_carry_their_boxes_through_the_hash_check(
+    tmp_path: pathlib.Path,
+) -> None:
+    root = tmp_path / "raw"
+    _photo(root / "floor-14", "c.png", seed=3, found=(DOOR,))
+    manifest = tmp_path / "manifest.json"
+    real.write_manifest(real.freeze(root), manifest)
+    (sample,) = real.load(root, "test", manifest, size=(40, 30))
+    assert [t.category for t in sample.truth] == ["door"]
+
+
+def test_the_harness_scores_a_detector_on_real_photos(
+    tmp_path: pathlib.Path,
+) -> None:
+    root = tmp_path / "raw"
+    _photo(root / "floor-15", "a.png", seed=1, found=(DOOR,))
+    _photo(root / "floor-15", "b.png", seed=2, found=(SIGN,))
+    samples = list(real.load(root, "val", manifest=None))
+    answers = {s.rgb.tobytes(): s.truth for s in samples}
+
+    def perfect(rgb: np.ndarray) -> list[detection.Detection]:
+        return [
+            detection.Detection(t.category, t.x, t.y, t.w, t.h, 1.0)
+            for t in answers[rgb.tobytes()]
+        ]
+
+    c = harness.Candidate("fake-detector", "detect", perfect)
+    r = harness.evaluate(c, samples, dataset="real-val", threads=1)
+    assert r.n_images == 2
+    assert r.metrics["map50"] == pytest.approx(1.0)
