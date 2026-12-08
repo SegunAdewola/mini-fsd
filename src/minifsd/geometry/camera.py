@@ -1,10 +1,10 @@
 """The pinhole camera model: pixels and depth to 3D points and back.
 
-Points are in the camera's optical frame (x right, y down, z ahead; R4), and
+Points are in the camera's optical frame (x right, y down, z ahead), and
 pixel centres sit at whole numbers (OpenCV and ROS). Depth is distance along
 the viewing axis (z), as MuJoCo, NYUv2 and the depth models give it.
 
-Calibration (V4) finds a real camera's intrinsics and lens distortion from
+Calibration finds a real camera's intrinsics and lens distortion from
 photos of a printed checkerboard, with OpenCV.
 """
 
@@ -192,7 +192,7 @@ def holdout_errors(
     pattern: tuple[int, int] = BOARD,
     square_m: float = 0.025,
 ) -> list[float]:
-    """How well a calibration predicts photos it wasn't fitted on (P2).
+    """How well a calibration predicts photos it wasn't fitted on.
 
     Every `every`-th photo, starting with the first, is held back; the rest
     are calibrated. Each held-back board's pose is then found with that

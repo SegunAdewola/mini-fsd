@@ -1,4 +1,4 @@
-"""Where a pixel's viewing ray meets the floor (M4.1).
+"""Where a pixel's viewing ray meets the floor.
 
 base_link's z = 0 is the floor. A pixel (u, v) looks along the optical-frame
 ray r = ((u - cx) / fx, (v - cy) / fy, 1); in base_link that is d = R r from
@@ -8,8 +8,8 @@ along the viewing axis, the same quantity a depth image holds. A ray that
 doesn't point down (d_z >= 0) is at or above the horizon and never meets
 the floor.
 
-M4.2 fits each frame's depth scale on floor pixels against this depth, and
-M4.5 puts a box's bottom edge on the floor with floor_points.
+Perception fits each frame's depth scale on floor pixels against this
+depth, and puts a box's bottom edge on the floor with floor_points.
 """
 
 import numpy as np

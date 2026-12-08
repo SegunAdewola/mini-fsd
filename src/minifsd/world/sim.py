@@ -1,6 +1,6 @@
 """MuJoCo simulator for the planar robot (ADR 0002).
 
-The ROS node (R5) wraps this class: /cmd_vel calls command(), a timer calls
+The ROS node wraps this class: /cmd_vel calls command(), a timer calls
 step(), and the results are published as /odom, /tf and camera images. All
 the logic lives here, so it is tested without ROS (ADR 0003).
 
@@ -25,7 +25,7 @@ from minifsd.world import drops, floor_plan, mjcf, people, signs
 # last command.
 WATCHDOG_TIMEOUT = 0.3
 
-# Geom groups for label renders (D8). Obstacles and signs: everything the
+# Geom groups for label renders. Obstacles and signs: everything the
 # camera draws except glass, so an object behind a glass front still gets
 # its label. Doors: the same plus the hidden door panels, which fill each
 # opening. Two renders, because the panels would hide objects seen through
@@ -36,7 +36,7 @@ DOOR_LABEL_GROUPS = (0, 2, mjcf.DOOR_PANEL_GROUP)
 
 @dataclasses.dataclass(frozen=True)
 class CameraSetup:
-    """Where the front camera sits on the robot (D1) and its lens (D2).
+    """Where the front camera sits on the robot and its lens.
 
     The default is the robot's own camera: 0.5 m up, level, 50 degrees
     vertical field of view. The data engine varies all of it, from robot
@@ -95,9 +95,9 @@ class Sim:
             plan: The floor plan to simulate.
             watchdog_timeout: Seconds without a command before stopping.
             clutter: Boxes in the world but not in the floor plan.
-            appearance: Colours and floor pattern (D3).
-            walkers: People pacing the hallway (M4.7), moved on each step.
-            openings: Holes in the floor (S4a). Driving into one is a fall
+            appearance: Colours and floor pattern.
+            walkers: People pacing the hallway, moved on each step.
+            openings: Holes in the floor. Driving into one is a fall
                 (ADR 0011): the robot is held still from then on.
         """
         self.plan = plan
@@ -202,7 +202,7 @@ class Sim:
     def robot_contacts(self) -> int:
         """How many contacts the robot has now with anything but the floor.
 
-        A wall, a box, a door frame or a walker all count (M4.8). The floor
+        A wall, a box, a door frame or a walker all count. The floor
         doesn't: the robot always stands on it.
         """
         return len(self.robot_touching())
@@ -247,7 +247,7 @@ class Sim:
     def set_pose(self, pose: floor_plan.Pose2D) -> None:
         """Puts the robot at a pose, at rest, without stepping physics.
 
-        For rendering training frames (V7); driving uses command() and step().
+        For rendering training frames; driving uses command() and step().
 
         Args:
             pose: The new pose in the world frame.
@@ -261,7 +261,7 @@ class Sim:
         mujoco.mj_forward(self.model, self.data)  # update positions, cameras
 
     def set_camera(self, camera: CameraSetup) -> None:
-        """Moves the front camera and sets its lens, for rendering (D1, D2).
+        """Moves the front camera and sets its lens, for rendering.
 
         Changes the compiled model in place, so no rebuild is needed.
 

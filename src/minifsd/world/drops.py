@@ -1,4 +1,4 @@
-"""Drops: openings in the floor, like a stairwell between floors (S4a).
+"""Drops: openings in the floor, like a stairwell between floors.
 
 An opening is a hole in the hallway floor. Like clutter it is left off Nav2's
 map, so only the camera can find it. The floor around the holes is built from
@@ -26,8 +26,8 @@ from minifsd.world import clutter, floor_plan
 
 SIDE_RANGE = (0.6, 1.2)  # metres, each side of an opening
 # Metres from the spawn point to any opening. The safety monitor starts
-# with the cells within 1.2 m of the spawn marked floor, unseen (S1); a hole
-# inside that ring would be driven into as known floor (S5a).
+# with the cells within 1.2 m of the spawn marked floor, unseen; a hole
+# inside that ring would be driven into as known floor.
 SPAWN_CLEARANCE = 1.5
 # Depth of the hallway strip in front of each door that stays solid, so a
 # robot turning into a room never meets a hole on the threshold.
@@ -77,7 +77,7 @@ def is_fall(openings: Sequence[Rect], x: float, y: float) -> bool:
 
 
 def exposed(openings: Sequence[Rect], start_x: float, goal_x: float) -> bool:
-    """Whether a mission's stretch of hallway has an opening in it (S5b).
+    """Whether a mission's stretch of hallway has an opening in it.
 
     The hallway runs along x, so a route is mostly the run from the start
     to the goal. An opening that covers only part of the hallway's width

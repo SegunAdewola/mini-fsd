@@ -1,12 +1,12 @@
 """Builds a MuJoCo model (MJCF XML) from a FloorPlan.
 
 The model has a floor, one box per wall, a sign plate beside each door, and
-the robot. How the floor, walls and ceiling look is an Appearance (D3); the
+the robot. How the floor, walls and ceiling look is an Appearance; the
 default is the fixed look the ROS sim uses.
 
 The robot is a planar base (ADR 0002): two slide joints (x, y) and a hinge
 (yaw), each driven by a velocity actuator, with a forward camera on top. The
-simulator (R3) turns a unicycle command (forward speed, turn rate) into the
+simulator turns a unicycle command (forward speed, turn rate) into the
 three joint velocities.
 
 Names that other code looks up (joints, actuators, camera, the spawn key) are
@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # clutter imports this module, so only for type hints
     from minifsd.world import drops
 
 SPAWN_KEY = "spawn"
-# The floor geom, or with openings (S4a) the slabs floor_0, floor_1, ...
+# The floor geom, or with openings the slabs floor_0, floor_1, ...
 FLOOR = "floor"
 LOWER_FLOOR = "lower_floor"
 LOWER_FLOOR_DEPTH = 3.0  # metres below the floor, seen through openings
@@ -37,7 +37,7 @@ LOWER_FLOOR_DEPTH = 3.0  # metres below the floor, seen through openings
 # and the floor mask labels that face floor. At 1 cm the band it fills is a
 # few centimetres of the hole's far edge; at 5 cm it was several rows.
 SLAB_THICKNESS = 0.01
-# S4d: each opening is lined with four shaft walls down to the lower floor,
+# Each opening is lined with four shaft walls down to the lower floor,
 # so the camera sees a pit, not a grey patch on the floor. The lower floor
 # is dark, as the bottom of an unlit pit is.
 SHAFT_WALL_THICKNESS = 0.02
@@ -62,10 +62,10 @@ SIGN_GAP = 0.3  # from the door's edge to the sign's centre, along the wall
 ROBOT_RADIUS = 0.2
 ROBOT_HALF_HEIGHT = 0.15
 # MuJoCo renders geom groups 0 to 2 by default. The robot's body is in group
-# 3, so its own camera never sees it (D1: a camera tilted down at robot
+# 3, so its own camera never sees it (a camera tilted down at robot
 # height would). Physics ignores groups, so it still collides.
 ROBOT_GEOM_GROUP = 3
-# Walkers (M4.7): a capsule the size of a person.
+# Walkers: a capsule the size of a person.
 PERSON_RADIUS = 0.25  # shoulder width about 0.5 m
 PERSON_HEIGHT = 1.7
 PERSON_RGBA = (0.25, 0.3, 0.45, 1.0)  # dark clothes
@@ -82,7 +82,7 @@ ROBOT_RGBA = (0.9, 0.4, 0.1, 1)
 
 FLOOR_TEXTURE = "floor_tex"
 FLOOR_MATERIAL = "floor_mat"
-# D3 floor patterns, all MuJoCo built-in textures, so no image files:
+# Floor patterns, all MuJoCo built-in textures, so no image files:
 #   checker  two-colour squares, two each way per period
 #   tiles    one colour with grout lines in the second, one tile per period
 #   carpet   one colour flecked with the second
@@ -90,17 +90,17 @@ FLOOR_MATERIAL = "floor_mat"
 FLOOR_KINDS = ("checker", "tiles", "carpet", "plain")
 CARPET_FLECKS = 0.3  # share of carpet texels in the second colour
 TEXTURE_SIZE = 256  # texels per side of one period
-# D3b glass room fronts: a faint blue-green tint, mostly see-through.
+# Glass room fronts: a faint blue-green tint, mostly see-through.
 GLASS_RGBA = (0.6, 0.75, 0.75, 0.25)
 
 # Geom groups. MuJoCo's renderer draws groups 0 to 2 by default. Glass is in
-# group 1, drawn like any wall, so label renders can hide it and see through
-# (D8). Door panels are in group 4, never drawn by the camera; label renders
-# switch them on to see a door's opening. The robot's body is group 3.
+# group 1, drawn like any wall, so label renders can hide it and see
+# through. Door panels are in group 4, never drawn by the camera; label
+# renders switch them on to see a door's opening. The robot's body is group 3.
 GLASS_GROUP = 1
 DOOR_PANEL_GROUP = 4
 
-# D8 door frames: jambs and a head around each opening, as on a real door,
+# Door frames: jambs and a head around each opening, as on a real door,
 # and the wall closed above it. Visual only, so the robot and Nav2's map are
 # unchanged.
 DOOR_HEIGHT = 2.1
@@ -110,7 +110,7 @@ PANEL_HALF_THICKNESS = 0.005
 
 RGB = tuple[float, float, float]
 
-# Furniture (D11). Tops are slabs, so floor shows under tables and desks.
+# Furniture. Tops are slabs, so floor shows under tables and desks.
 TOP_HALF_THICKNESS = 0.02
 LEG_HALF = 0.025  # square legs, 5 cm
 LEG_INSET = 0.05  # from the top's corner to the leg's centre
@@ -124,7 +124,7 @@ def _check_rgb(name: str, rgb: Sequence[float]) -> None:
 
 @dataclasses.dataclass(frozen=True)
 class Surface:
-    """A furniture surface texture, from the floor's own families (D11).
+    """A furniture surface texture, from the floor's own families.
 
     Attributes:
         kind: One of FLOOR_KINDS.
@@ -162,9 +162,9 @@ def furniture_material(index: int) -> str:
 
 @dataclasses.dataclass(frozen=True)
 class Appearance:
-    """How the floor, walls and ceiling of one floor plan look (D3).
+    """How the floor, walls and ceiling of one floor plan look.
 
-    The default is the fixed look from before D3, which the ROS sim keeps.
+    The default is the original fixed look, which the ROS sim keeps.
     The data engine samples a new one per floor plan, so models can't learn
     "floor is a beige checker".
 
@@ -179,18 +179,18 @@ class Appearance:
             glass, in [0, 1]. Glass still blocks the robot; only its
             colour changes.
         ambient: Ambient light in [0, 1], which lights every surface the
-            same whichever way it faces (D4).
+            same whichever way it faces.
         main_light: Brightness of the light shining straight down.
         side_light: Brightness of the angled light, which shades walls by
             the way they face.
         side_light_dir: Direction the angled light shines; must point
             down (z < 0). Need not be unit length.
-        sign_rgb: Colour of the sign plates (D7).
+        sign_rgb: Colour of the sign plates.
         sign_text_rgb: Colour of the room numbers on them.
         sign_font: A font name from signs.FONTS.
         sign_word: A word from signs.WORDS above the number, or "" for none.
-        door_frame_rgb: Colour of the door frames (D8).
-        surfaces: Furniture surfaces (D11); a clutter piece names one by
+        door_frame_rgb: Colour of the door frames.
+        surfaces: Furniture surfaces; a clutter piece names one by
             index. Empty by default: plain coloured boxes.
     """
 
@@ -262,7 +262,7 @@ class Appearance:
             )
 
 
-# The look from before D3. One shared instance, used as the default
+# The original fixed look. One shared instance, used as the default
 # argument (Appearance is frozen, so sharing it is safe).
 DEFAULT_APPEARANCE = Appearance()
 
@@ -275,7 +275,7 @@ def _fmt(*values: float) -> str:
 def floor_area(plan: floor_plan.FloorPlan) -> tuple[float, float, float, float]:
     """(x_min, y_min, x_max, y_max) of the plain floor plane, in metres.
 
-    Slabs (S4a) cover the same area, so nothing outside the building
+    Slabs cover the same area, so nothing outside the building
     changes either.
     """
     return (-plan.length / 2, -plan.length, 1.5 * plan.length, plan.length)
@@ -287,7 +287,7 @@ def is_floor_geom(name: str | None) -> bool:
 
 
 def shaft_wall_name(opening: int, side: str) -> str:
-    """The geom name of one shaft wall, e.g. shaft_0_far (S4d).
+    """The geom name of one shaft wall, e.g. shaft_0_far.
 
     Args:
         opening: The opening's index.
@@ -387,11 +387,11 @@ def build_mjcf(
         people: Starting (x, y) of each walker (minifsd.world.people).
             Each is a mocap body named person_<i>: the sim moves it, and
             the robot collides with it.
-        floor_slabs: None for the plain floor plane. With openings (S4a),
+        floor_slabs: None for the plain floor plane. With openings,
             the floor is these slabs instead (drops.floor_slabs over
             floor_area), with a lower floor LOWER_FLOOR_DEPTH below.
-        openings: The holes the slabs leave, each lined with a shaft
-            (S4d). Only drawn with floor_slabs.
+        openings: The holes the slabs leave, each lined with a shaft.
+            Only drawn with floor_slabs.
 
     Returns:
         The model as an XML string, ready for mujoco.MjModel.from_xml_string.

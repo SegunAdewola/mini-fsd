@@ -1,4 +1,4 @@
-"""Person-sized walkers that pace the hallway (M4.7).
+"""Person-sized walkers that pace the hallway.
 
 The sim has no people to render (rendered humans look little like real
 ones, so the detector learned people from COCO), but the navigation loop
@@ -7,9 +7,9 @@ a person that paces back and forth along a stretch of hallway.
 
 Walkers yield: one stands still while its next step would bring it within
 KEEP_AWAY of the robot, and walks on once the way is clear. They don't
-steer around the robot. So a walker never walks into the robot, and any
-contact in M4.8 is the robot driving into someone, which is what the
-experiment measures.
+steer around the robot. A walker never walks into the robot, and any
+contact in a closed-loop run is the robot driving into someone, which is
+what the collision count measures.
 
 Walker 0 keeps to the left half of the hallway and walker 1 to the right,
 so two walkers never meet, and each lane leaves the other half open.

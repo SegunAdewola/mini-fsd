@@ -1,10 +1,10 @@
-"""What fills one seed's world: openings, clutter and walkers (S4b).
+"""What fills one seed's world: openings, clutter and walkers.
 
 sim_node builds its world here, so the order and the random streams live
 in one tested place. The openings go first, from their own stream, and
 the clutter and walkers keep off them (ADR 0011: nothing falls but the
-robot). With no drops the clutter and walkers are exactly what they were
-before S4b, because each keeps its own stream:
+robot). With no drops the clutter and walkers are what they were
+before openings existed, because each keeps its own stream:
 
 - [seed, 2]: clutter
 - [seed, 3]: walkers

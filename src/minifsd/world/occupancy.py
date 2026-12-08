@@ -1,7 +1,7 @@
 """Turns a floor plan into an occupancy grid for Nav2's map_server.
 
-The grid is the map Nav2 plans on (R8). It holds walls only: furniture and
-people are what the camera has to find (R10, M4).
+The grid is the map Nav2 plans on. It holds walls only; furniture and
+people are what the camera has to find.
 
 Layout: occupied[row, col] covers x in [origin_x + col * res, + res) and
 y in [origin_y + row * res, + res), so row 0 is the smallest y. map_server

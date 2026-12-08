@@ -1,7 +1,7 @@
 """Coordinate frames: quaternions, the camera optical frame and intrinsics.
 
 ROS has fixed conventions that MuJoCo doesn't share, and this module holds the
-conversions between them, so the ROS node (R5) only copies numbers into
+conversions between them, so the ROS node only copies numbers into
 messages.
 
 - REP 103: the base frame is x forward, y left, z up. Angles are

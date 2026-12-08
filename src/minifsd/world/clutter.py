@@ -1,18 +1,18 @@
 """Clutter: furniture-sized boxes that are in the world but not on the map.
 
-Nav2 plans on the floor plan's walls (R7). Clutter is left off that map on
-purpose, so the robot can only learn about it through the camera (R10, M4):
-that is the "dodge" test. The data engine also uses it as distractors (M2).
+Nav2 plans on the floor plan's walls. Clutter is left off that map on
+purpose, so the robot can only learn about it through the camera; that is
+the "dodge" test. The data engine also uses it as distractors.
 
 Placement keeps the floor usable: boxes don't overlap walls, stay clear of
 the spawn point, and never cut a room off. After each box, a grid search
 checks that every room's goal can still be reached from spawn by a robot
 needing CLEARANCE metres on each side.
 
-Kinds (D11): by default every piece is a solid box, as before. The data
+Kinds: by default every piece is a solid box. The data
 engine also asks for tables (a top on four legs) and desks (a top on two
 side panels), whose tops are flat surfaces above the floor with floor
-visible underneath, the case SegFormer got wrong on real rooms (E2a). Boxes
+visible underneath, the case SegFormer got wrong on real rooms. Boxes
 stand in for counters, beds and sofas. A piece's footprint is always an
 obstacle, so the robot never plans under a table.
 """
@@ -173,11 +173,11 @@ def generate_clutter(
         rng: The random source; the same state gives the same boxes.
         kinds: Kinds to draw from, each from FURNITURE_KINDS. With the
             default plain boxes and no surfaces, nothing extra is drawn,
-            so the boxes are the same as before D11.
+            so the boxes are the same as before furniture kinds existed.
         surfaces: How many furniture surfaces the look has
             (mjcf.Appearance.surfaces); each piece takes one at random.
             0 keeps the plain rgba.
-        keep_off: Areas no box may touch, such as floor openings (S4b).
+        keep_off: Areas no box may touch, such as floor openings.
             They also count as blocked when checking that rooms stay
             reachable.
 

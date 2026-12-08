@@ -1,9 +1,9 @@
-"""Room numbers on the sign plates beside each door (D7).
+"""Room numbers on the sign plates beside each door.
 
 MuJoCo has no text rendering, so each sign is a texture: the room number
 (and sometimes a word such as "Lab" above it) drawn with OpenCV, then copied
 into the compiled model's texture memory before the first render. The sign
-reader (M5) reads these with off-the-shelf OCR.
+reader reads these with off-the-shelf OCR.
 
 The style (plate and text colours, font, word) belongs to the building, as
 in a real one, so it is part of mjcf.Appearance; only the number changes

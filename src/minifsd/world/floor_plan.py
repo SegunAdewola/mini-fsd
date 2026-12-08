@@ -1,8 +1,8 @@
 """Seeded floor plans: one straight hallway with numbered rooms on both sides.
 
 A floor plan is plain data: wall rectangles, rooms with doors, and a spawn pose.
-Later steps turn it into a MuJoCo model (R2), an occupancy grid for Nav2 (R7)
-and mission goals (R9). The same seed always gives the same floor plan, which is
+Other modules turn it into a MuJoCo model, an occupancy grid for Nav2 and
+mission goals. The same seed always gives the same floor plan, which is
 what lets the dataset be split by seed.
 
 Coordinates are metres in the world frame. The hallway runs along +x from
