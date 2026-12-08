@@ -11,6 +11,12 @@ The labelled photos sit in one folder per floor, as the P3 tool left them:
 freeze() lists every labelled photo with its SHA-256. The manifest is
 committed, so the test set can't change unseen: load() refuses a test photo
 that isn't in it, one whose bytes changed, and one that went missing.
+
+Floors are frozen as they are labelled (P5a): floor 14 is scored before floor
+2 is shot. refreeze() keeps every frozen entry as it was, adds only floors the
+manifest doesn't have, and refuses if a frozen floor changed in any way.
+load(floor="14") scores one test floor, so a floor still being labelled
+doesn't block the others.
 Validation needs no manifest, so models can be scored on floor 15 while it
 is still being labelled.
 """
@@ -79,12 +85,19 @@ def sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _floors(root: pathlib.Path, split: str | None = None) -> list[str]:
-    """The floor folders that exist under root, optionally of one split."""
+def _floors(
+    root: pathlib.Path, split: str | None = None, floor: str | None = None
+) -> list[str]:
+    """The floor folders that exist under root, optionally of one split.
+
+    floor, such as "14", keeps only that floor's folder.
+    """
     return sorted(
         name
         for name, s in SPLITS.items()
-        if (root / name).is_dir() and split in (None, s)
+        if (root / name).is_dir()
+        and split in (None, s)
+        and floor in (None, name.removeprefix("floor-"))
     )
 
 
@@ -95,8 +108,60 @@ def freeze(root: pathlib.Path) -> list[Entry]:
         ValueError: If a photo has no labels yet, or the photos aren't all
             one size.
     """
+    return _one_size(_entries(root, _floors(root)))
+
+
+def refreeze(root: pathlib.Path, manifest: pathlib.Path) -> list[Entry]:
+    """The manifest's entries as they were, then any floor it lacks.
+
+    Without a manifest this is freeze(root).
+
+    Raises:
+        ValueError: If a frozen photo's bytes changed or a photo was added
+            to a frozen floor, besides freeze()'s reasons.
+        FileNotFoundError: For a frozen photo that is gone.
+    """
+    if not manifest.exists():
+        return freeze(root)
+    frozen = read_manifest(manifest)
+    for entry in frozen:
+        if sha256(root / entry.file) != entry.sha256:
+            raise ValueError(f"photo changed since freezing: {entry.file}")
+    done = {e.floor for e in frozen}
+    known = {e.file for e in frozen}
+    added = sorted(
+        f"{folder}/{p.name}"
+        for folder in _floors(root)
+        if folder.removeprefix("floor-") in done
+        for p in real_labels.photos(root / folder)
+        if f"{folder}/{p.name}" not in known
+    )
+    if added:
+        raise ValueError(f"photos added to a frozen floor: {added}")
+    new = [f for f in _floors(root) if f.removeprefix("floor-") not in done]
+    return _one_size(frozen + _entries(root, new))
+
+
+def _one_size(entries: list[Entry]) -> list[Entry]:
+    """The entries, if their photos are all one size.
+
+    Raises:
+        ValueError: If they aren't.
+    """
+    sizes = {(e.width, e.height) for e in entries}
+    if len(sizes) > 1:
+        raise ValueError(f"photos come in more than one size: {sorted(sizes)}")
+    return entries
+
+
+def _entries(root: pathlib.Path, folders: Sequence[str]) -> list[Entry]:
+    """The entries for the photos in these floor folders, in file order.
+
+    Raises:
+        ValueError: If a photo has no labels yet.
+    """
     entries = []
-    for folder in _floors(root):
+    for folder in folders:
         todo = real_labels.unlabelled(root / folder)
         if todo:
             names = ", ".join(p.name for p in todo)
@@ -115,9 +180,6 @@ def freeze(root: pathlib.Path) -> list[Entry]:
                     sha256=sha256(photo),
                 )
             )
-    sizes = {(e.width, e.height) for e in entries}
-    if len(sizes) > 1:
-        raise ValueError(f"photos come in more than one size: {sorted(sizes)}")
     return entries
 
 
@@ -145,9 +207,11 @@ def shrink_mask(floor: np.ndarray, size: tuple[int, int]) -> np.ndarray:
 
 
 def _test_photos(
-    root: pathlib.Path, manifest: pathlib.Path | None
+    root: pathlib.Path, manifest: pathlib.Path | None, floor: str | None
 ) -> list[pathlib.Path]:
     """The test photos, each checked against the manifest.
+
+    floor, such as "14", checks and returns only that floor's photos.
 
     Raises:
         ValueError: Without a manifest, or for a photo on disk that isn't in
@@ -156,10 +220,14 @@ def _test_photos(
     """
     if manifest is None:
         raise ValueError("the test split needs the frozen manifest")
-    frozen = {e.file: e for e in read_manifest(manifest) if e.split == "test"}
+    frozen = {
+        e.file: e
+        for e in read_manifest(manifest)
+        if e.split == "test" and floor in (None, e.floor)
+    }
     on_disk = {
         f"{folder}/{p.name}"
-        for folder in _floors(root, "test")
+        for folder in _floors(root, "test", floor)
         for p in real_labels.photos(root / folder)
     }
     extra = sorted(on_disk - frozen.keys())
@@ -180,6 +248,7 @@ def load(
     manifest: pathlib.Path | None,
     size: tuple[int, int] = SIZE,
     limit: int | None = None,
+    floor: str | None = None,
 ) -> Iterator[Sample]:
     """Streams a split's labelled photos and masks, shrunk to size.
 
@@ -190,19 +259,22 @@ def load(
             without it. Val ignores it and skips photos not yet labelled.
         size: (width, height) of the samples.
         limit: Stop after this many.
+        floor: Only this floor of the split, such as "14".
 
     Raises:
-        ValueError: For an unknown split, or a test photo the manifest
-            doesn't vouch for (see _test_photos).
+        ValueError: For an unknown split, a floor outside it, or a test
+            photo the manifest doesn't vouch for (see _test_photos).
     """
     if split not in set(SPLITS.values()):
         raise ValueError(f"split must be val or test, got {split!r}")
+    if floor is not None and SPLITS.get(f"floor-{floor}") != split:
+        raise ValueError(f"not a {split} floor: {floor!r}")
     if split == "test":
-        paths = _test_photos(root, manifest)
+        paths = _test_photos(root, manifest, floor)
     else:
         paths = [
             p
-            for folder in _floors(root, "val")
+            for folder in _floors(root, "val", floor)
             for p in real_labels.photos(root / folder)
             if real_labels.load(p) is not None
         ]
@@ -218,7 +290,7 @@ def load(
             size,
             interpolation=cv2.INTER_AREA,
         )
-        floor = shrink_mask(labels.floor, size)
+        mask = shrink_mask(labels.floor, size)
         # Boxes were drawn on the full photo; shrink them as the photo was.
         sx, sy = size[0] / bgr.shape[1], size[1] / bgr.shape[0]
         truth = [
@@ -229,14 +301,17 @@ def load(
             index=index,
             file=str(path.relative_to(root)),
             rgb=rgb,
-            floor=floor,
-            labeled=np.ones_like(floor),
+            floor=mask,
+            labeled=np.ones_like(mask),
             truth=truth,
         )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Freezes the photos under --root into the manifest at --out."""
+    """Freezes new floors under --root into the manifest at --out.
+
+    Floors already in it stay as they were (see refreeze).
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
         "--root", type=pathlib.Path, default=pathlib.Path("data/real/raw")
@@ -247,7 +322,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=pathlib.Path("docs/real-photo-manifest.json"),
     )
     args = parser.parse_args(argv)
-    entries = freeze(args.root)
+    entries = refreeze(args.root, args.out)
     write_manifest(entries, args.out)
     counts = collections.Counter((e.floor, e.split) for e in entries)
     for (floor, split), n in sorted(counts.items(), key=lambda c: c[0][0]):

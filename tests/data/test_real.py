@@ -194,6 +194,78 @@ def test_the_freeze_command_writes_the_manifest_and_counts_floors(
     assert "floor 14 (test): 2" in out and "floor 15 (val): 2" in out
 
 
+# P5a: floor 14 is scored before floor 2 is shot, so floors are frozen one at
+# a time and a later freeze must not touch what an earlier one froze.
+
+
+def test_refreezing_adds_a_new_floor_and_leaves_frozen_lines_alone(
+    tmp_path: pathlib.Path,
+) -> None:
+    root, manifest = _frozen(tmp_path)
+    before = [line.rstrip(",") for line in manifest.read_text().splitlines()]
+    _photo(root / "floor-02", "e.png", seed=5)
+    real.write_manifest(real.refreeze(root, manifest), manifest)
+    after = [line.rstrip(",") for line in manifest.read_text().splitlines()]
+    assert after[: len(before) - 1] == before[:-1]  # all but the closing "]"
+    assert [e.file for e in real.read_manifest(manifest)][
+        -1
+    ] == "floor-02/e.png"
+
+
+def test_refreezing_without_a_manifest_freezes_everything(
+    tmp_path: pathlib.Path,
+) -> None:
+    root = _root(tmp_path)
+    assert real.refreeze(root, tmp_path / "none.json") == real.freeze(root)
+
+
+def test_refreezing_refuses_a_frozen_photo_whose_bytes_changed(
+    tmp_path: pathlib.Path,
+) -> None:
+    root, manifest = _frozen(tmp_path)
+    _photo(root / "floor-14", "c.png", seed=9)
+    with pytest.raises(ValueError, match="changed since freezing"):
+        real.refreeze(root, manifest)
+
+
+def test_refreezing_refuses_a_new_photo_on_a_frozen_floor(
+    tmp_path: pathlib.Path,
+) -> None:
+    root, manifest = _frozen(tmp_path)
+    _photo(root / "floor-14", "z.png", seed=9)
+    with pytest.raises(ValueError, match="added to a frozen floor"):
+        real.refreeze(root, manifest)
+
+
+def test_the_freeze_command_keeps_what_is_frozen(
+    tmp_path: pathlib.Path,
+) -> None:
+    root = _root(tmp_path)
+    manifest = tmp_path / "manifest.json"
+    real.main(["--root", str(root), "--out", str(manifest)])
+    _photo(root / "floor-14", "c.png", seed=9)
+    with pytest.raises(ValueError, match="changed since freezing"):
+        real.main(["--root", str(root), "--out", str(manifest)])
+
+
+def test_one_test_floor_loads_while_another_is_not_frozen(
+    tmp_path: pathlib.Path,
+) -> None:
+    root, manifest = _frozen(tmp_path)
+    _photo(root / "floor-02", "e.png", seed=5)
+    samples = real.load(root, "test", manifest, floor="14")
+    assert [s.file for s in samples] == ["floor-14/c.png", "floor-14/d.png"]
+
+
+@pytest.mark.parametrize("floor", ["15", "99"])
+def test_a_floor_outside_the_split_is_refused(
+    tmp_path: pathlib.Path, floor: str
+) -> None:
+    root, manifest = _frozen(tmp_path)
+    with pytest.raises(ValueError, match="not a test floor"):
+        list(real.load(root, "test", manifest, floor=floor))
+
+
 DOOR = boxes.Box2D("door", "door_0", x=8, y=6, w=40, h=30, pixels=1200)
 SIGN = boxes.Box2D("room_sign", "sign_0", x=60, y=10, w=8, h=4, pixels=32)
 

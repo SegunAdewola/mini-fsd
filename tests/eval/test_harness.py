@@ -151,6 +151,10 @@ def test_real_datasets_come_from_the_frozen_split(
     for sample in (val, test):
         assert sample.rgb.shape == (480, 640, 3)  # the harness's real size
         assert sample.floor.shape == (480, 640)
+    [one] = harness.load_dataset("real-test:14")
+    assert one.file == "floor-14/b.png"
+    with pytest.raises(ValueError, match="not a test floor"):
+        list(harness.load_dataset("real-test:99"))
 
 
 def test_input_size_is_only_for_models_that_have_one() -> None:

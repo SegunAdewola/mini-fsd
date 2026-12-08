@@ -621,16 +621,20 @@ def load_dataset(name: str, limit: int | None = None) -> Iterator[Any]:
     "sim:<folder>" for a data engine split such as sim:data/sim/v7/val, and
     "coco:<folder>" for a folder with coco.json (detection), such as
     coco:data/sim/v9/val or coco:data/coco-people/val, and "real-val" and
-    "real-test" for the real photos (minifsd.data.real).
+    "real-test" for the real photos (minifsd.data.real). "real-test:14"
+    scores one test floor.
 
     Raises:
         ValueError: For an unknown name.
     """
-    if name in ("real-val", "real-test"):
+    kind, _, floor = name.partition(":")
+    if kind in ("real-val", "real-test"):
         from minifsd.data import real
 
         manifest = REAL_MANIFEST if REAL_MANIFEST.exists() else None
-        yield from real.load(REAL, name[5:], manifest, limit=limit)
+        yield from real.load(
+            REAL, kind[5:], manifest, limit=limit, floor=floor or None
+        )
         return
     if name.startswith("coco:"):
         yield from _load_coco(pathlib.Path(name[5:]), limit)
