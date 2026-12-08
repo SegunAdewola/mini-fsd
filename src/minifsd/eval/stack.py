@@ -71,22 +71,25 @@ def heat(
     frames_in: Sequence[np.ndarray],
     seconds: float,
     every: float = 60.0,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> list[float]:
     """Runs frames back to back for `seconds`; the p50 of each stretch.
 
     The fanless M1 slows as it warms, so for the hot state the stack runs
     without a break first, and the p50 of each `every` seconds shows how
     far it slowed. Frames repeat in order as often as the time allows.
+    `clock` returns seconds; tests pass a fake one, since sleeps on a
+    loaded CI machine overrun by more than a frame.
     """
-    start = time.perf_counter()
+    start = clock()
     stretches: list[list[float]] = [
         [] for _ in range(math.ceil(seconds / every))
     ]
     i = 0
-    while (now := time.perf_counter()) - start < seconds:
+    while (now := clock()) - start < seconds:
         rgb = frames_in[i % len(frames_in)]
         see(rgb)
-        took = (time.perf_counter() - now) * 1000.0
+        took = (clock() - now) * 1000.0
         stretches[min(int((now - start) / every), len(stretches) - 1)].append(
             took
         )

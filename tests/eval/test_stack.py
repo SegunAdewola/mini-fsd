@@ -66,18 +66,28 @@ def test_the_plot_marks_the_budget() -> None:
     assert 50.0 in verticals
 
 
+class _Clock:
+    """A clock that moves only when a frame runs, so timing is exact."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
 def test_heat_runs_frames_back_to_back_for_the_time_asked() -> None:
+    # 1/16 s is exact in binary, so 8 frames fill 0.5 s with no rounding.
+    step = 0.0625
+    clock = _Clock()
     seen: list[int] = []
 
     def see(rgb: np.ndarray) -> None:
         seen.append(int(rgb[0, 0, 0]))
-        time.sleep(NAP)
+        clock.now += step
 
     frames = [np.full((2, 2, 3), i, np.uint8) for i in range(3)]
-    start = time.perf_counter()
-    p50s = stack.heat(see, frames, seconds=0.3, every=0.1)
-    took = time.perf_counter() - start
-    assert 0.3 <= took < 0.3 + 5 * NAP  # stops soon after the time is up
-    assert seen[:4] == [0, 1, 2, 0]  # cycles through the frames
-    assert len(p50s) == 3  # one p50 per 0.1 s stretch
-    assert all(p >= NAP * 1000 for p in p50s)
+    p50s = stack.heat(see, frames, seconds=0.5, every=0.25, clock=clock)
+    assert clock.now == 0.5  # stops as soon as the time is up
+    assert seen == [0, 1, 2, 0, 1, 2, 0, 1]  # cycles through the frames
+    assert p50s == [62.5, 62.5]  # one p50 per 0.25 s stretch, in ms
