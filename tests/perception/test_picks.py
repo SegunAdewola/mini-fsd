@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.picks: the models the robot runs (E6.6)."""
+"""Tests for minifsd.perception.picks: the models the robot runs."""
 
 import importlib.util
 import pathlib
@@ -33,7 +33,7 @@ def test_an_unknown_variant_is_refused() -> None:
 @pytest.mark.skipif(
     not (MODELS / picks.FLOOR_MODEL).exists()
     or importlib.util.find_spec("onnxruntime") is None,
-    reason="needs the exported ONNX models in data/models (M4.4) and "
+    reason="needs the exported ONNX models in data/models and "
     "onnxruntime (the default or cv env)",
 )
 def test_the_fp32_variant_builds_a_pipeline_that_runs() -> None:
@@ -49,7 +49,7 @@ def test_the_fp32_variant_builds_a_pipeline_that_runs() -> None:
 
 
 def test_the_order_can_be_overridden_and_nothing_else_changes() -> None:
-    # E6.6 times the picked models in both orders.
+    # The edge timings run the picked models in both orders.
     picked = picks.VARIANTS["picked"]
     assert picks.variant("picked") == picked
     sequential = picks.variant("picked", parallel=False)
@@ -63,8 +63,8 @@ def test_the_order_can_be_overridden_and_nothing_else_changes() -> None:
 
 
 def test_the_drops_variant_differs_from_picked_only_in_its_floor() -> None:
-    # S5f's ablation: only the floor model changes, so S5c's rerun with it
-    # compares like with like.
+    # An ablation: only the floor model changes, so a rerun of the drop
+    # runs with it compares like with like.
     picked, drops = picks.VARIANTS["picked"], picks.VARIANTS["picked-drops"]
     assert drops.floor_file == picks.FLOOR_DROPS_196
     assert drops.floor_file != picked.floor_file

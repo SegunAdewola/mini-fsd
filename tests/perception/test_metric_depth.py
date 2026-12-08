@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.metric_depth: scale from the floor (M4.2)."""
+"""Tests for minifsd.perception.metric_depth: scale from the floor."""
 
 from collections.abc import Callable
 

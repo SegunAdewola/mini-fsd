@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.figstyle: the report's plots match the paper (R6).
+"""Tests for minifsd.eval.figstyle: the report's plots match the paper.
 
 The paper is set in Times at 10 pt in 3.5 in columns. A plot drawn wider
 and shrunk to fit prints its text smaller than the captions, and in a

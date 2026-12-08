@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.closed_loop: counting bumps and the M4.8 table."""
+"""Tests for minifsd.eval.closed_loop: counting bumps and the results table."""
 
 import pathlib
 
@@ -116,7 +116,7 @@ S3_RECORDS = [
 def test_records_from_before_the_monitor_still_load(
     tmp_path: pathlib.Path,
 ) -> None:
-    # M4.8's results.jsonl has no monitor or stops fields.
+    # The first runs' results.jsonl has no monitor or stops fields.
     path = tmp_path / "results.jsonl"
     path.write_text(
         '{"condition": "model", "seed": 0, "room": 101, "outcome": '
@@ -179,7 +179,7 @@ def _faulted(fault: str, outcome: str, collisions: int) -> closed_loop.Mission:
 def test_records_from_before_faults_load_with_no_fault(
     tmp_path: pathlib.Path,
 ) -> None:
-    # S3's records have monitor and stops but no fault field.
+    # The monitor runs' records have monitor and stops but no fault field.
     path = tmp_path / "s3.jsonl"
     path.write_text(
         '{"condition": "model", "seed": 0, "room": 101, "outcome": '
@@ -219,7 +219,7 @@ def test_a_fall_record_round_trips(tmp_path: pathlib.Path) -> None:
 def test_records_from_before_drops_load_with_no_falls(
     tmp_path: pathlib.Path,
 ) -> None:
-    # F2's records have a fault but no falls field.
+    # The fault runs' records have a fault but no falls field.
     path = tmp_path / "f2.jsonl"
     path.write_text(
         '{"condition": "model", "seed": 0, "room": 101, "outcome": '

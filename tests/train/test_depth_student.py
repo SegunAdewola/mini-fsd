@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.depth_student: E3b's distilled depth network.
+"""Tests for minifsd.train.depth_student: the distilled depth network.
 
 A tiny random SegFormer, on CPU. Needs torch:
 

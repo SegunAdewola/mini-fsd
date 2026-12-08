@@ -1,7 +1,7 @@
 """Tests for CoreML's compiled-model cache in minifsd.perception.onnx_models.
 
 CoreML takes about 2 minutes to compile the floor model each time a session
-loads it (E6.6); ONNX Runtime can keep the compiled model in a folder. Its
+loads it; ONNX Runtime can keep the compiled model in a folder. Its
 own cache key comes from the model's path, so a model re-exported to the same
 path would silently run the old compile. The folder is named after a hash of
 the file's contents instead.

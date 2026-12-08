@@ -1,4 +1,4 @@
-"""Tests for minifsd.faults.injector: perception faults on cue (F1)."""
+"""Tests for minifsd.faults.injector: perception faults on cue."""
 
 import numpy as np
 import pytest

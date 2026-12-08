@@ -42,7 +42,7 @@ def test_input_size_keeps_aspect_and_is_a_multiple_of_14(
 def test_smaller_input_sizes_follow_the_same_rules(
     patches: int, h: int, w: int
 ) -> None:
-    # The input-size sweep (E6): any multiple of 14 works as the short side.
+    # The input-size sweep: any multiple of 14 works as the short side.
     short_side = patches * depth_anything.PATCH
     x = depth_anything.preprocess(
         np.zeros((h, w, 3), dtype=np.uint8), short_side=short_side

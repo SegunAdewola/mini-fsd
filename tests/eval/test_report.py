@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.report: results tables and Pareto fronts (T4)."""
+"""Tests for minifsd.eval.report: results tables and Pareto fronts."""
 
 import json
 import pathlib

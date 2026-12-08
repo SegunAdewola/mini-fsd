@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.da3_predict: DA3 depth on Colab (E3a).
+"""Tests for minifsd.train.da3_predict: DA3 depth on Colab.
 
 DA3 itself runs on Colab only; a fake model stands in for it here.
 """

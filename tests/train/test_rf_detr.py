@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.rf_detr: RF-DETR Nano training on Colab (E1b).
+"""Tests for minifsd.train.rf_detr: RF-DETR Nano training on Colab.
 
 rfdetr is installed on Colab only, so a fake module stands in for it. These
 check our side: the COCO folders, fresh start against resume, and the ONNX

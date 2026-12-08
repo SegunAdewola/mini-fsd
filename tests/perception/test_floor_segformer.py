@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.floor_segformer (E2a).
+"""Tests for minifsd.perception.floor_segformer.
 
 Preprocessing runs everywhere. The model tests need torch, so they run in
 the cv environment and skip elsewhere:

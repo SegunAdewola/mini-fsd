@@ -1,4 +1,4 @@
-"""Tests for minifsd.data.coco_people: the COCO person subset (D10)."""
+"""Tests for minifsd.data.coco_people: the COCO person subset."""
 
 import json
 import pathlib
@@ -88,8 +88,8 @@ def test_keeps_only_images_with_a_usable_person() -> None:
 
 
 def test_people_and_furniture_keep_their_labels_in_our_category_ids() -> None:
-    # Option (a), 2026-11-25: COCO's furniture and clutter become obstacle,
-    # so a real chair is never learned as background. Categories with no
+    # COCO's furniture and clutter become obstacle, so a real chair is
+    # never learned as background. Categories with no
     # match in ours (a TV) are dropped.
     out = coco_people.select(_coco(), n=1000, seed=0)
     ids = {name: i + 1 for i, name in enumerate(boxes.CATEGORIES)}

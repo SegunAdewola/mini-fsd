@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.detection: mAP at IoU 0.5, VOC-style (T1)."""
+"""Tests for minifsd.eval.detection: mAP at IoU 0.5, VOC-style."""
 
 import math
 

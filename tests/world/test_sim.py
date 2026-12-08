@@ -163,7 +163,7 @@ def test_floor_mask_is_the_bottom_of_the_image(s: sim.Sim) -> None:
 def test_floor_depth_matches_the_ground_plane(s: sim.Sim) -> None:
     # For a level camera at height h, a floor pixel in row v is at depth
     # h * fy / (v - cy) along the viewing axis. This ties the floor mask,
-    # the depth image and the R4 intrinsics together.
+    # the depth image and the intrinsics together.
     k = frames.intrinsics_from_fovy(
         mjcf.IMAGE_WIDTH, mjcf.IMAGE_HEIGHT, mjcf.FOVY_DEG
     )
@@ -244,7 +244,7 @@ def _optical_to_world(
 def test_floor_pixels_land_on_the_floor_for_any_camera_pose(
     s: sim.Sim, height: float, pitch_deg: float, roll_deg: float
 ) -> None:
-    # D1: the camera can sit anywhere from robot height to a handheld phone,
+    # The camera can sit anywhere from robot height to a handheld phone,
     # tilted down and slightly rolled. Every floor pixel, lifted through its
     # depth and the camera pose, must lie on the floor plane z = 0. A wrong
     # sign or rotation order puts these points metres off.
@@ -290,7 +290,7 @@ def test_the_default_camera_pose_restores_the_robot_camera(s: sim.Sim) -> None:
 def test_reported_intrinsics_match_what_a_lens_renders(
     s: sim.Sim, fovy_deg: float
 ) -> None:
-    # D2: the field of view varies, and the intrinsics the sim reports must
+    # The field of view varies, and the intrinsics the sim reports must
     # be the ones it rendered with. Back-projecting floor pixels through the
     # reported intrinsics lands them on z = 0; with the wrong fy the rays
     # spread too much or too little and the floor bends up or down.
@@ -315,7 +315,7 @@ def test_the_default_setup_is_the_robot_camera() -> None:
     assert sim.CameraSetup().fovy_deg == mjcf.FOVY_DEG
 
 
-# D3 looks: every floor kind, in colours far from the default.
+# Looks: every floor kind, in colours far from the default.
 LOOKS = [
     mjcf.Appearance(
         floor_kind=kind,
@@ -361,8 +361,8 @@ def test_the_same_look_renders_the_same_pixels() -> None:
 
 @pytest.mark.gl
 def test_glass_is_labelled_as_the_wall_it_is(s: sim.Sim) -> None:
-    # D3b: through glass the camera sees the room behind, but the robot
-    # can't drive there. So the labels must be those of a solid wall: the
+    # Through glass the camera sees the room behind, but the robot
+    # can't drive there, so the labels must be those of a solid wall: the
     # floor mask stops at the glass and depth reads the glass. Only the
     # picture changes.
     glass = sim.Sim(PLAN, appearance=mjcf.Appearance(glass_share=1.0))
@@ -470,7 +470,7 @@ def test_what_the_robot_touches_is_named() -> None:
         s.close()
 
 
-# S4a (ADR 0011): an opening straight ahead of the spawn (1, 0), far enough
+# ADR 0011: an opening straight ahead of the spawn (1, 0), far enough
 # out that the level camera, blind to the first 1.07 m, sees floor before it;
 # and one beside the robot's path. PLAN's hallway is at least 1.8 m wide.
 AHEAD = drops.Rect(3.0, -0.4, 3.8, 0.4)
@@ -518,8 +518,8 @@ def test_the_camera_sees_no_floor_through_an_opening() -> None:
     before = rows(AHEAD.x_min - 0.1, PLAN.spawn.x + 1.2)
     assert over_hole and before
     assert not mask[over_hole, col].any()
-    # Past where the floor would be: down into the hole (S4d replaced "past
-    # 3 m", which pinned the old render's bare lower floor).
+    # Past where the floor would be: down into the hole. A fixed "past 3 m"
+    # would pin the old render's bare lower floor.
     floor_at = k.fy * mjcf.CAMERA_HEIGHT / (np.array(over_hole) - k.cy)
     assert (depth[over_hole, col] > floor_at + 0.05).all()
     assert mask[before, col].all()

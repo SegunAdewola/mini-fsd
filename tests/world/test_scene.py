@@ -1,4 +1,4 @@
-"""Tests for minifsd.world.scene: what fills one seed's world (S4b)."""
+"""Tests for minifsd.world.scene: what fills one seed's world."""
 
 import numpy as np
 from hypothesis import given, settings
@@ -19,7 +19,7 @@ def _plan(seed: int) -> floor_plan.FloorPlan:
 def test_with_no_drops_the_world_is_as_before(seed: int) -> None:
     plan = _plan(seed)
     world = scene.populate(plan, seed, clutter=6, people=2, drops=0)
-    # How sim_node built the world before S4b.
+    # How sim_node built the world before openings.
     boxes = clutter.generate_clutter(plan, 6, np.random.default_rng([seed, 2]))
     walkers = people.generate_walkers(
         plan, np.random.default_rng([seed, 3]), 2, boxes

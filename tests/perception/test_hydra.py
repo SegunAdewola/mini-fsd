@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.hydra: HydraNet-lite (H3, E4).
+"""Tests for minifsd.perception.hydra: HydraNet-lite.
 
 A tiny random DINOv2 backbone, on CPU. Needs torch:
 

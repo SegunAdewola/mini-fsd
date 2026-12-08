@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.edge: the E6 pick and the stack's latency (E6.3)."""
+"""Tests for minifsd.eval.edge: the edge picks and the stack's latency."""
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -136,7 +136,7 @@ def test_the_tables_name_each_variant_and_each_cap() -> None:
 def test_the_floor_model_picks_the_smallest_input_within_the_tolerance() -> (
     None
 ):
-    # E6.5's session: 196 loses 0.0007 IoU, 168 loses 0.0143 (out).
+    # Measured: 196 loses 0.0007 IoU, 168 loses 0.0143 (out).
     floor = next(m for m in edge.MODELS if m.name == "floor")
     stem = "floor-dinov2-s-v10"
     runs = [

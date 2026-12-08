@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.centernet: box targets and decoding (H1)."""
+"""Tests for minifsd.perception.centernet: box targets and decoding."""
 
 import numpy as np
 import pytest

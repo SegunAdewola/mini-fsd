@@ -1,4 +1,4 @@
-"""Tests for minifsd.world.people: walkers in the hallway (M4.7)."""
+"""Tests for minifsd.world.people: walkers in the hallway."""
 
 import math
 

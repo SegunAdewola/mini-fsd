@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.pack: datasets zipped for Google Drive (T2)."""
+"""Tests for minifsd.train.pack: datasets zipped for Google Drive."""
 
 import pathlib
 import zipfile

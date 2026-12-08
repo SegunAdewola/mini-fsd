@@ -293,7 +293,7 @@ def test_sampled_lighting_stays_in_range(seed: int) -> None:
 
 @pytest.mark.gl
 def test_sampled_lighting_is_never_black_or_blown_out() -> None:
-    # D4's real test: whatever the draw, a model gets a usable picture. The
+    # Whatever the draw, a model must get a usable picture. The
     # darkest floor (value 0.15) under the dimmest lights must still show,
     # and the palest walls under the brightest must not clip to white.
     looks = datagen.sample_appearances(30, np.random.default_rng(0))
@@ -353,7 +353,7 @@ def test_meta_records_the_frames_camera_effects(tmp_path: pathlib.Path) -> None:
     st.integers(min_value=1, max_value=5),
 )
 def test_poses_look_along_open_space(seed: int, n: int) -> None:
-    # D6: in trial batches 7 to 10% of frames showed under 2% floor: a
+    # In trial batches 7 to 10% of frames showed under 2% floor: a
     # camera facing a wall, often a tall one held level, whose view meets
     # the floor only 2 to 3 m ahead. So each pose needs free space along
     # its heading up to where its camera's lowest ray reaches the floor,
@@ -380,7 +380,7 @@ def _luma(rgb: tuple[float, float, float]) -> float:
 
 
 def test_sampled_signs_are_readable_and_varied() -> None:
-    # D7: one sign style per building. Text must stand out from its plate
+    # One sign style per building. Text must stand out from its plate
     # whatever the draw, or the sign reader has nothing to read.
     looks = datagen.sample_appearances(1000, np.random.default_rng(0))
     for a in looks:
@@ -543,7 +543,8 @@ def test_door_frames_vary_from_building_to_building() -> None:
 
 
 def test_furniture_looks_are_drawn_after_every_other_look_value() -> None:
-    # The first look from rng [7, 4] before D11: v9 plans keep their looks.
+    # The first look from rng [7, 4] before furniture, so v9 plans keep
+    # their looks.
     (look,) = datagen.sample_appearances(1, np.random.default_rng([7, 4]))
     assert look.floor_kind == "plain"
     assert look.floor_rgb == pytest.approx(
@@ -607,7 +608,7 @@ def test_furniture_flag_builds_tables_and_desks_into_the_split(
     assert {"table", "desk"} & kinds
 
 
-# S5d: openings in the data engine. The hallway runs along +x at y = 0, so an
+# Openings in the data engine. The hallway runs along +x at y = 0, so an
 # opening ahead of PLAN's spawn sits across its middle.
 HOLE = drops.Rect(2.2, -0.4, 3.0, 0.4)
 
@@ -718,7 +719,7 @@ def test_without_drops_frames_record_no_openings(
     assert all(json.loads(line)["openings"] == [] for line in lines)
 
 
-# S5e: a later pack starts past the plans an earlier one used.
+# A later pack starts past the plans an earlier one used.
 @given(
     st.sampled_from(datagen.SPLITS),
     st.integers(min_value=1, max_value=1_000),

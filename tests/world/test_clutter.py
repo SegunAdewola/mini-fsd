@@ -93,10 +93,10 @@ def test_contains_handles_rotation() -> None:
     assert clutter.contains(box, 0.3, 0.0, grow=0.15)
 
 
-# generate_clutter(plan 3, 3 rooms a side, 6 boxes, rng [3, 2]) before D11,
-# rounded to 6 places: plain boxes must stay exactly what v9 and the ROS
+# generate_clutter(plan 3, 3 rooms a side, 6 boxes, rng [3, 2]) before
+# furniture, rounded to 6 places: plain boxes must stay what v9 and the ROS
 # world were built with.
-BEFORE_D11 = [
+PLAIN_BOXES = [
     (2.725, 3.925, 1.528746, 0.516049, 0.206806, 0.300079),
     (9.375, 3.125, -0.261804, 0.293147, 0.163519, 0.428279),
     (8.125, -3.475, 2.95597, 0.28018, 0.406519, 0.836867),
@@ -115,7 +115,7 @@ def test_default_clutter_is_what_it_was_before_furniture() -> None:
         )
         for b in boxes
     ]
-    assert got == BEFORE_D11
+    assert got == PLAIN_BOXES
     assert all(b.kind == "box" and b.surface == -1 for b in boxes)
 
 

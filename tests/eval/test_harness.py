@@ -245,7 +245,7 @@ def test_coco_folders_keep_crowd_regions(tmp_path: pathlib.Path) -> None:
 def test_the_segformer_candidate_loads_a_checkpoint_and_masks_floor(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # E2a: a run's best/ folder, copied to MODELS/<name>, scored as "floor".
+    # A run's best/ folder, copied to MODELS/<name>, scored as "floor".
     pytest.importorskip("torch")
     pytest.importorskip("transformers")
     from minifsd.train import segformer
@@ -279,17 +279,17 @@ def test_nyuv2_val_comes_from_train_and_never_from_the_fit_sample() -> None:
     assert val == harness.nyuv2_indices("nyuv2-val", NYU_SPLITS)
 
 
-def test_the_fit_sample_is_still_the_one_v5_used() -> None:
-    # V5's depth numbers were fitted on this sample; adding nyuv2-val must
+def test_the_fit_sample_has_not_changed() -> None:
+    # The first depth numbers were fitted on this sample; adding nyuv2-val must
     # not move it.
     rng = np.random.default_rng(0)
-    v5 = sorted(
+    expected = sorted(
         int(i)
         for i in rng.choice(
             NYU_SPLITS["train"], harness.FIT_IMAGES, replace=False
         )
     )
-    assert harness.nyuv2_indices("nyuv2-fit", NYU_SPLITS) == v5
+    assert harness.nyuv2_indices("nyuv2-fit", NYU_SPLITS) == expected
 
 
 def test_nyuv2_train_and_test_are_the_official_splits() -> None:
@@ -305,7 +305,7 @@ def test_nyuv2_train_and_test_are_the_official_splits() -> None:
 def test_the_dino_candidate_loads_a_checkpoint_and_masks_floor(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # E2b: a run's best/ folder, copied to MODELS/<name>, scored as "floor".
+    # A run's best/ folder, copied to MODELS/<name>, scored as "floor".
     pytest.importorskip("torch")
     pytest.importorskip("transformers")
     from minifsd.train import dino
@@ -321,7 +321,7 @@ def test_the_dino_candidate_loads_a_checkpoint_and_masks_floor(
 def test_the_yolo_candidate_runs_the_exported_model_under_the_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # E1a: the ONNX export, run by ONNX Runtime with the harness's threads.
+    # The ONNX export, run by ONNX Runtime with the harness's threads.
 
     opened = _fake_detector(monkeypatch)
     c = harness.make_candidate("detect-yolo26n", device="cpu", threads=2)
@@ -364,7 +364,7 @@ def test_the_yolo_variants_open_their_file_on_their_provider(
     coreml: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # E6.2: CoreML runs the FP32 file (it has no integer products, E6.1).
+    # CoreML runs the FP32 file, since it has no integer products.
     opened = _fake_detector(monkeypatch)
     c = harness.make_candidate(name, device="cpu", threads=2)
     assert (c.name, c.task) == (name, "detect")
@@ -381,7 +381,7 @@ def test_v10_retrains_load_from_their_own_folders(
     name: str,
     kind: str,
 ) -> None:
-    # E2c: each model loads from MODELS/<its name>, so v9 and v10 runs of
+    # Each model loads from MODELS/<its name>, so v9 and v10 runs of
     # one architecture are scored side by side.
     pytest.importorskip("torch")
     pytest.importorskip("transformers")
@@ -400,7 +400,7 @@ def test_v10_retrains_load_from_their_own_folders(
 def test_the_rf_detr_candidate_decodes_as_detr(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # E1b: same runtime and thread cap as YOLO, its own output layout.
+    # Same runtime and thread cap as YOLO, its own output layout.
     from minifsd.perception import detect_onnx
 
     opened: list[tuple[pathlib.Path, int, str]] = []
@@ -423,7 +423,7 @@ def test_the_rf_detr_candidate_decodes_as_detr(
 def test_the_da3_candidate_reads_colab_predictions_untimed(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # E3a: DA3 ran on Colab; the harness only looks its depth maps up.
+    # DA3 ran on Colab; the harness only looks its depth maps up.
     from minifsd.eval import precomputed
 
     rgb = np.zeros((12, 16, 3), np.uint8)
@@ -451,7 +451,7 @@ def test_hydra_candidates_answer_their_task_from_one_model(
     name: str,
     task: str,
 ) -> None:
-    # E4: one trained HydraNet scored per task; hydra-all times every head.
+    # One trained HydraNet scored per task; hydra-all times every head.
     pytest.importorskip("torch")
     pytest.importorskip("transformers")
     from minifsd.train import hydra as hydra_train
@@ -497,8 +497,9 @@ def test_task_candidates_skip_the_heads_they_dont_need(
 
 
 def test_the_teacher_set_is_train_without_val_or_fit() -> None:
-    # E3b learns from these with the teacher's labels; nyuv2-val picks the
-    # model and nyuv2-fit sets depth scale, so neither may be in it.
+    # The depth student learns from these with the teacher's labels;
+    # nyuv2-val picks the model and nyuv2-fit sets depth scale, so neither
+    # may be in it.
     teach = harness.nyuv2_indices("nyuv2-teach", NYU_SPLITS)
     val = harness.nyuv2_indices("nyuv2-val", NYU_SPLITS)
     fit = harness.nyuv2_indices("nyuv2-fit", NYU_SPLITS)
@@ -524,7 +525,7 @@ def test_the_depth_student_candidate_loads_its_folder(
 
 @pytest.fixture(scope="module")
 def onnx_dir(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
-    """Tiny random floor and depth models, exported as M4.4 and E6.1 do."""
+    """Tiny random floor and depth models, exported as the real ones are."""
     for name in ("torch", "transformers", "onnx", "onnxscript", "onnxruntime"):
         pytest.importorskip(name)
     import torch
@@ -560,7 +561,7 @@ def test_each_onnx_variant_loads_and_answers_its_task(
     onnx_dir: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # E6.2: one candidate per variant, so the report's tables keep them apart.
+    # One candidate per variant, so the report's tables keep them apart.
     monkeypatch.setattr(harness, "MODELS", onnx_dir)
     c = harness.make_candidate(name, device="cpu", threads=2)
     assert (c.name, c.task, c.timed) == (name, task, True)
@@ -578,7 +579,7 @@ def test_onnx_variants_take_their_device_from_the_name() -> None:
 def test_a_floor_variant_runs_at_a_smaller_input_from_its_own_export(
     onnx_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # E6.5: "@168" in the name, as for the torch models' input_size.
+    # "@168" in the name, as for the torch models' input_size.
     from minifsd.perception import onnx_export
 
     sized = onnx_dir / harness.sized(harness.FLOOR_ONNX, 168)
@@ -601,7 +602,7 @@ def test_depth_and_box_variants_have_one_input_size() -> None:
 def test_the_floor_model_trained_on_drops_is_a_candidate_with_its_own_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # S5f: scored beside v10's model on the same sets, at the robot's 196 px.
+    # Scored beside v10's model on the same sets, at the robot's 196 px.
     from minifsd.perception import onnx_models
 
     opened: list[tuple[pathlib.Path, bool]] = []

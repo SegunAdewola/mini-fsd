@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.hydra: HydraNet-lite joint training (H4, E4).
+"""Tests for minifsd.train.hydra: HydraNet-lite joint training.
 
 A tiny random backbone on generated data, on CPU. Needs torch:
 

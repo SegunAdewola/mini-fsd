@@ -1,4 +1,4 @@
-"""Tests for ONNX export and the ONNX Runtime floor and depth models (M4.4).
+"""Tests for ONNX export and the ONNX Runtime floor and depth models.
 
 Tiny random models, exported and run on CPU. Needs torch, onnx and
 onnxruntime (the cv env):
@@ -77,7 +77,7 @@ def test_the_onnx_depth_model_gives_the_torch_models_disparity(
 
 
 def test_the_runtime_module_loads_without_torch() -> None:
-    # The ROS env has no torch (M4.3), and the perception node imports
+    # The ROS env has no torch, and the perception node imports
     # onnx_models there. A fresh interpreter shows what importing it pulls
     # in, whatever this test process has loaded already.
     code = (
@@ -143,7 +143,7 @@ def test_a_coreml_session_puts_coreml_first_and_stays_near_the_cpu(
     cpu = onnx_models.OnnxFloor(path, threads=1)
     coreml = onnx_models.OnnxFloor(path, threads=1, coreml=True)
     rgb = _photo(0)
-    # CoreML may compute in FP16 (logits 0.05 off on the real model, M4.4).
+    # CoreML may compute in FP16 (logits 0.05 off on the real model).
     assert _agree(cpu.logits(rgb), coreml.logits(rgb)) > 0.99
 
 
@@ -151,7 +151,7 @@ def test_a_coreml_session_puts_coreml_first_and_stays_near_the_cpu(
 def test_the_floor_model_exports_at_a_smaller_input(
     tmp_path: pathlib.Path,
 ) -> None:
-    # E6.5: fewer patches, less time; the head reads each patch on its own.
+    # Fewer patches, less time; the head reads each patch on its own.
     torch.manual_seed(0)
     train_dino.build_model(None).eval().save(tmp_path / "floor")
     path = onnx_export.export_floor(

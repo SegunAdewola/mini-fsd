@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.dino: a frozen DINOv2 with a floor head (E2b).
+"""Tests for minifsd.train.dino: a frozen DINOv2 with a floor head.
 
 A tiny random DINOv2 on generated frames, on CPU. Needs torch:
 
@@ -106,8 +106,8 @@ def test_the_head_gives_two_class_logits_on_the_patch_grid() -> None:
 def test_training_moves_the_head_and_never_the_backbone(
     tmp_path: pathlib.Path,
 ) -> None:
-    # The point of E2b: are frozen foundation features enough? So the
-    # backbone must come out exactly as it went in.
+    # The experiment asks whether frozen foundation features are enough,
+    # so the backbone must come out as it went in.
     torch.manual_seed(0)
     before = {
         k: v.clone() for k, v in dino.build_model(None).state_dict().items()

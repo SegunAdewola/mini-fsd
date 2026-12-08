@@ -59,7 +59,7 @@ def test_rejects_a_depth_image_of_the_wrong_size() -> None:
         camera.back_project(np.ones((10, 10), dtype=np.float32), K)
 
 
-# Calibration (V4). A 9 x 6 board of inner corners, 25 mm squares.
+# Calibration. A 9 x 6 board of inner corners, 25 mm squares.
 PATTERN = (9, 6)
 SQUARE_M = 0.025
 
@@ -172,7 +172,7 @@ def _noisy_corners(k: frames.Intrinsics, seed: int, n: int) -> list[np.ndarray]:
 
 
 def test_held_out_photos_of_the_same_camera_are_predicted_closely() -> None:
-    # P2's check: fit on most photos, predict the corners of the rest.
+    # Fit on most photos, predict the corners of the rest.
     k = frames.Intrinsics(640, 480, 800.0, 800.0, 320.0, 240.0)
     corners = _noisy_corners(k, seed=1, n=16)
     errors = camera.holdout_errors(

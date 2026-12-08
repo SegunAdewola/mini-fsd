@@ -1,4 +1,4 @@
-"""Tests for minifsd.data.real_labels: the labelling tool's logic (P3)."""
+"""Tests for minifsd.data.real_labels: the labelling tool's logic."""
 
 import pathlib
 
@@ -112,7 +112,7 @@ def test_finished_photos_are_skipped_on_resume(tmp_path: pathlib.Path) -> None:
     assert real_labels.unlabelled(tmp_path) == [todo]
 
 
-# Zoom and pan (P3, after the hand test: OpenCV's window has no pinch zoom).
+# Zoom and pan, since OpenCV's window has no pinch zoom.
 W, H = 4624, 3472  # the Pixel's photos
 
 

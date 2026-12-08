@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.adapters: our COCO files to each trainer (T3)."""
+"""Tests for minifsd.train.adapters: our COCO files to each trainer."""
 
 import json
 import pathlib

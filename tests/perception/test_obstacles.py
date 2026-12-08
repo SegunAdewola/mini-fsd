@@ -9,7 +9,7 @@ from minifsd.world import floor_plan, mjcf, sim
 
 K = frames.intrinsics_from_fovy(320, 240, 50.0)
 H = 0.5  # camera height
-# The camera's pose in base_link: up H, optical axes as in R4.
+# The camera's pose in base_link: H up, optical axes in the ROS convention.
 ROTATION = frames.OPTICAL_TO_BASE
 TRANSLATION = np.array([0.0, 0.0, H])
 

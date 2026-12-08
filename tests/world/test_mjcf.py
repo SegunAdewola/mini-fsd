@@ -2,7 +2,7 @@
 
 Every test compiles the XML with MuJoCo itself, so "the XML looks right" is
 never enough: MuJoCo has to accept it, and the compiled model has to have the
-parts the simulator (R3) and the ROS node (R5) look up by name.
+parts the simulator and the ROS node look up by name.
 """
 
 import dataclasses
@@ -166,7 +166,7 @@ def test_clutter_boxes_are_solid_and_turned_by_their_yaw() -> None:
     assert geom.contype[0] == 1 and geom.conaffinity[0] == 1  # robot hits it
 
 
-# D3: a look that differs from the default in every colour, so a test can
+# A look that differs from the default in every colour, so a test can
 # tell which colour ended up where.
 LOOK = mjcf.Appearance(
     floor_rgb=(0.2, 0.3, 0.6),
@@ -193,8 +193,8 @@ def _share_of(texels: np.ndarray, rgb: tuple[float, ...]) -> float:
 
 def test_the_default_look_keeps_the_old_colours() -> None:
     # The ROS sim and every earlier test use the default, so it must look
-    # like the world did before D3: a two-tone beige checker floor, light
-    # grey walls and ceiling.
+    # like the world did before looks varied: a two-tone beige checker floor,
+    # light grey walls and ceiling.
     look = mjcf.Appearance()
     assert look.floor_kind == "checker"
     model = _compile(PLAN)
@@ -338,7 +338,7 @@ def test_rejects_a_glass_share_outside_zero_to_one(share: float) -> None:
 
 
 def test_the_default_lighting_is_the_old_fixed_one() -> None:
-    # D4 varies lighting for the data engine only; the ROS sim keeps its
+    # Lighting varies for the data engine only; the ROS sim keeps its
     # lights: one straight down at 0.6, one angled at 0.35, no ambient.
     model = _compile(PLAN)
     np.testing.assert_allclose(model.light_diffuse, [[0.6] * 3, [0.35] * 3])
@@ -381,7 +381,7 @@ def test_rejects_lighting_mujoco_cannot_use(bad: dict[str, object]) -> None:
 
 
 def test_every_door_has_a_visible_frame_and_a_hidden_panel() -> None:
-    # D8: a door opening is empty space, so there is nothing to label. The
+    # A door opening is empty space, so there is nothing to label. The
     # frame (jambs and head) is what the camera sees, as on a real door;
     # the panel fills the opening in a geom group the camera never draws,
     # and only label renders switch it on.
@@ -425,7 +425,7 @@ def test_glass_is_in_its_own_group_so_labels_can_see_through_it() -> None:
     assert mjcf.GLASS_GROUP <= 2  # drawn by default, unlike the panels
 
 
-# D11: furniture. Two surfaces, so a test can tell which one a top took.
+# Furniture. Two surfaces, so a test can tell which one a top took.
 SURFACES = (
     mjcf.Surface("tiles", (0.7, 0.5, 0.3), (0.2, 0.2, 0.2), 0.4),
     mjcf.Surface("carpet", (0.3, 0.3, 0.6), (0.9, 0.9, 0.9), 1.0),

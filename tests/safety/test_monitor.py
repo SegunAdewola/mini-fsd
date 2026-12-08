@@ -1,4 +1,4 @@
-"""Tests for minifsd.safety.monitor: drive only onto floor seen (S1, ADR 0010).
+"""Tests for minifsd.safety.monitor: drive only onto floor seen (ADR 0010).
 
 The scene is the sim robot's: a level camera 0.5 m up with a 50 degree
 vertical view, so the floor nearer than 1.07 m is never in view. An
@@ -20,15 +20,15 @@ K = frames.intrinsics_from_fovy(320, 240, 50.0)
 ROTATION = frames.OPTICAL_TO_BASE  # level, looking along base x
 TRANSLATION = np.array([0.0, 0.0, 0.5])
 TOP_SPEED = 0.5  # MPPI's vx_max
-LATENCY = 0.126  # E6.3's stack
-# E6.4's loaded p95 (runs/harness/stack.jsonl, label e6.4-loaded, 2026-12-07):
+LATENCY = 0.126  # the picked stack's measured latency, seconds
+# Loaded p95 (runs/harness/stack.jsonl, label e6.4-loaded):
 # the picked stack's frame time with the sim, Nav2 and RViz running too.
 E64_LOADED_P95 = 0.1178
 
 
 def test_the_default_latency_covers_the_loaded_stack() -> None:
-    # S1b: a mask is checked as if it were this old. Shorter than the stack
-    # really takes under load, and the robot moves further than checked.
+    # A mask is checked as if it were this old. If that is shorter than the
+    # stack takes under load, the robot moves further than checked.
     assert monitor.LATENCY >= E64_LOADED_P95
 
 
@@ -82,7 +82,7 @@ def test_floor_never_seen_is_not_driven_onto() -> None:
 
 
 # One FloorMemory.see per example, about 50 ms alone; under the full suite's
-# load an example went past Hypothesis's 200 ms default once (2026-12-06).
+# load an example went past Hypothesis's 200 ms default once.
 @settings(deadline=None)
 @given(
     st.floats(1.2, 2.2),  # obstacle base, metres ahead of the start
@@ -257,7 +257,7 @@ def test_the_pose_found_is_never_from_after_the_time(
         assert found.x == max(t for t in kept if t <= query)
 
 
-# S4c: an opening in the floor. The robot drives straight at the near edge
+# An opening in the floor. The robot drives straight at the near edge
 # of a hole across its path, from any angle and speed it allows; the mask
 # each frame is what the camera's geometry shows (a pixel whose floor point
 # lies over the hole sees down into it, so it is not floor).

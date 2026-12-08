@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.hydra_loss: HydraNet-lite's losses (H2).
+"""Tests for minifsd.train.hydra_loss: HydraNet-lite's losses.
 
 Need torch: pixi run -e cv pytest tests/train/test_hydra_loss.py
 """

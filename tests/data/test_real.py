@@ -1,4 +1,4 @@
-"""Tests for minifsd.data.real: the frozen real-photo split (P5).
+"""Tests for minifsd.data.real: the frozen real-photo split.
 
 Floor 15 is validation, floors 14 and 2 are test. The manifest pins each
 photo's SHA-256, so a test photo can't be added, swapped or edited after the
@@ -194,7 +194,7 @@ def test_the_freeze_command_writes_the_manifest_and_counts_floors(
     assert "floor 14 (test): 2" in out and "floor 15 (val): 2" in out
 
 
-# P5a: floor 14 is scored before floor 2 is shot, so floors are frozen one at
+# Floor 14 is scored before floor 2 is shot, so floors are frozen one at
 # a time and a later freeze must not touch what an earlier one froze.
 
 

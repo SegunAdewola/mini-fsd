@@ -1,4 +1,4 @@
-"""Tests for minifsd.world.drops: openings in the floor (S4a, ADR 0011)."""
+"""Tests for minifsd.world.drops: openings in the floor (ADR 0011)."""
 
 import math
 
@@ -144,7 +144,7 @@ def test_a_fall_is_the_centre_over_an_opening() -> None:
 
 def test_openings_stay_out_of_the_ring_the_monitor_trusts_unseen() -> None:
     # The monitor starts with the cells near the spawn marked floor, since
-    # the camera can't see them (S1). A hole there would be driven into as
+    # the camera can't see them. A hole there would be driven into as
     # known floor, so openings keep out of that ring, with a robot's radius
     # to spare for the cells the ring's edge cuts through.
     gap = drops.SPAWN_CLEARANCE - monitor.SPAWN_CLEAR

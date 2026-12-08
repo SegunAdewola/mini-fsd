@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.pipeline: one camera frame to obstacles (M4.5).
+"""Tests for minifsd.perception.pipeline: one camera frame to obstacles.
 
 The models are fakes that return a scene's truth, so these test the joining
 (scale, projection, boxes), not the models.
@@ -118,7 +118,7 @@ def test_a_person_box_adds_its_points_to_the_cloud(
 def test_an_adjust_hook_changes_the_depth_points(
     make_room: Room, make_pose: Pose
 ) -> None:
-    # F1's depth_scale fault: a wall 3 m off read as 0.8 times as far.
+    # The depth_scale fault: a wall 3 m off read as 0.8 times as far.
     depth, floor = make_room(H, 0.1, 3.0)
     see = pipeline.Pipeline(
         floor=lambda rgb: floor,

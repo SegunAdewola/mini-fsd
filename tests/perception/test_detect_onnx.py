@@ -1,4 +1,4 @@
-"""Tests for minifsd.perception.detect_onnx: exported detectors (E1).
+"""Tests for minifsd.perception.detect_onnx: exported detectors.
 
 Letterboxing and box decoding are numpy and run everywhere. The model test
 needs onnxruntime and an exported file, so it runs in the cv env once
@@ -102,7 +102,7 @@ MODEL = pathlib.Path("data/models/detect-yolo26n/best.onnx")
 
 @pytest.mark.skipif(
     importlib.util.find_spec("onnxruntime") is None or not MODEL.is_file(),
-    reason="needs onnxruntime (cv env) and the exported E1a model",
+    reason="needs onnxruntime (cv env) and the exported YOLO26n model",
 )
 def test_the_exported_model_returns_detections_in_photo_pixels() -> None:
     model = detect_onnx.OnnxDetector(MODEL, threads=2)
@@ -113,7 +113,7 @@ def test_the_exported_model_returns_detections_in_photo_pixels() -> None:
         assert 0 <= d.x <= 640 and 0 <= d.y <= 480
 
 
-# RF-DETR (E1b): stretched to a square, ImageNet-normalised; outputs
+# RF-DETR: stretched to a square, ImageNet-normalised; outputs
 # normalised cxcywh boxes and per-class logits.
 
 
@@ -161,8 +161,9 @@ def test_a_class_slot_beyond_our_categories_is_ignored() -> None:
     assert detect_onnx.decode_detr(dets, logits, 100, 100, 0.5) == []
 
 
-# YOLO's raw head (E1a's real export): (1, 4 + C, N), centre x, centre y,
-# width, height in letterboxed pixels, then per-class scores. Needs NMS.
+# YOLO's raw head, as the real export gives it: (1, 4 + C, N), centre x,
+# centre y, width, height in letterboxed pixels, then per-class scores.
+# Needs NMS.
 
 
 def _raw(*boxes: tuple[float, float, float, float, int, float]) -> np.ndarray:

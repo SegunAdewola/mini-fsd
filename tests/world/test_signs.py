@@ -1,4 +1,4 @@
-"""Tests for minifsd.world.signs: room numbers drawn on the sign plates (D7)."""
+"""Tests for minifsd.world.signs: room numbers drawn on the sign plates."""
 
 import dataclasses
 import math

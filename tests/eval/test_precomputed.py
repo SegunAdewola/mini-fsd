@@ -1,4 +1,4 @@
-"""Tests for minifsd.eval.precomputed: models run elsewhere (E3a)."""
+"""Tests for minifsd.eval.precomputed: models run elsewhere."""
 
 import dataclasses
 import math

@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.yolo: YOLO26n training on Colab (E1a).
+"""Tests for minifsd.train.yolo: YOLO26n training on Colab.
 
 ultralytics is not installed locally (ADR 0008), so a fake module stands in
 for it. These check our side: the dataset, fresh start against resume, and

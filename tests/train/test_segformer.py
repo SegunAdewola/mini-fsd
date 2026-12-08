@@ -1,4 +1,4 @@
-"""Tests for minifsd.train.segformer: floor training that survives (E2a, T2).
+"""Tests for minifsd.train.segformer: floor training that resumes.
 
 A tiny random SegFormer on 20 generated frames, on CPU, so these run in
 seconds and never download weights. They need torch:
@@ -159,7 +159,7 @@ def test_limit_trains_on_the_first_n_frames(tmp_path: pathlib.Path) -> None:
     assert len(data) == 5
 
 
-# S5f: the loop takes several train and val folders, so a model can train on
+# The loop takes several train and val folders, so a model can train on
 # v10 and the drops pack together.
 def _two_folders(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     return _split(tmp_path / "a", 10), _split(tmp_path / "b", 11)

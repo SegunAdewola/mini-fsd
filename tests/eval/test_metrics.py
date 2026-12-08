@@ -1,7 +1,7 @@
 """Tests for minifsd.eval.metrics.
 
 Hand-computed cases pin exact values. Hypothesis properties pin the rules
-that must hold for any input. See study guide 3.5 for the definitions.
+that must hold for any input.
 """
 
 import numpy as np
