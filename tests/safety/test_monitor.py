@@ -21,6 +21,15 @@ ROTATION = frames.OPTICAL_TO_BASE  # level, looking along base x
 TRANSLATION = np.array([0.0, 0.0, 0.5])
 TOP_SPEED = 0.5  # MPPI's vx_max
 LATENCY = 0.126  # E6.3's stack
+# E6.4's loaded p95 (runs/harness/stack.jsonl, label e6.4-loaded, 2026-12-07):
+# the picked stack's frame time with the sim, Nav2 and RViz running too.
+E64_LOADED_P95 = 0.1178
+
+
+def test_the_default_latency_covers_the_loaded_stack() -> None:
+    # S1b: a mask is checked as if it were this old. Shorter than the stack
+    # really takes under load, and the robot moves further than checked.
+    assert monitor.LATENCY >= E64_LOADED_P95
 
 
 def _mask(pose: monitor.Pose, obstacle_x: float = math.inf) -> np.ndarray:

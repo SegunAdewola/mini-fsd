@@ -34,10 +34,6 @@ from std_msgs.msg import UInt32
 from minifsd.geometry import frames
 from minifsd.safety import monitor
 
-# The stopping distance's latency: E6.6's p95 for the picked stack, until
-# E6.4 gives the loaded p95 (S1, decided 2026-12-05).
-LATENCY = 0.060
-
 
 class SafetyMonitor(rclpy.node.Node):
     """Lets Nav2's commands through when the path ahead is known floor."""
@@ -45,7 +41,7 @@ class SafetyMonitor(rclpy.node.Node):
     def __init__(self, **kwargs: object) -> None:
         """Declares parameters and wires the topics."""
         super().__init__("safety_monitor", **kwargs)
-        self._latency = self.declare_parameter("latency", LATENCY).value
+        self._latency = self.declare_parameter("latency", monitor.LATENCY).value
         max_age = self.declare_parameter("max_age", monitor.MAX_AGE).value
         self._base = self.declare_parameter("base_frame", "base_link").value
         self._gate = monitor.Gate(max_age)

@@ -41,6 +41,9 @@ SPAWN_CLEAR = 1.2
 DECEL = 3.0  # m/s^2, MPPI's ax_min (nav2.yaml)
 MARGIN = 0.1  # metres, on top of the stopping distance
 MAX_AGE = 0.5  # seconds before a frame counts as stale
+# Seconds from a frame to its mask, for the stopping distance: E6.4's p95
+# for the picked stack under load (sim, Nav2 and RViz running), S1b.
+LATENCY = 0.118
 STRIDE = 2  # every second pixel, each way: 19200 points a frame at 320 x 240
 ROBOT_RADIUS = mjcf.ROBOT_RADIUS
 
