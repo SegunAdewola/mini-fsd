@@ -999,12 +999,48 @@ pit, its middle is no longer called floor, but its sides still are.}
 \label{fig:drops}
 \end{figure}
 
-% S5c: runs/closed_loop/s5.jsonl, due overnight. Model perception, monitor
-% off and on, drops:=2, seeds 0-4 x 4 rooms, paired. Table: all missions and
-% exposed missions; reached, falls, stops, median s. Text: does the monitor
-% turn falls into stops, and at what cost in stops on real floor. Nav2 still
-% plans through an opening the monitor stops at, so later missions past it
-% time out: a limit of a monitor that can only refuse.
+% S5c: runs/closed_loop/s5.jsonl via tools/report_loop.py (night of
+% 2026-12-07). S5f's model trained with openings is added here once run.
+I cut two openings into each of the five floors of Section~\ref{sec:loop} and
+ran its 20 missions with the robot's own perception, without the monitor and
+with it (Table~\ref{tab:drops}). Without the monitor the robot fell 7 times
+in 20 missions. With it, it never fell. Mission by mission, the monitor
+removed a fall in 7 missions and added none ($p = 0.016$). It did not help the
+robot arrive, though: 7 of 20 rooms were reached either way. The 7 missions
+that fell without the monitor ended with it in 4 timeouts and 3 aborts by
+Nav2, after 2 to 11 stops each and with no bump. The monitor refuses to drive
+into the opening, but it does not mark the opening on Nav2's costmap, so Nav2
+keeps planning paths across it, and the robot is stopped at the edge again
+and again until Nav2 gives up or the mission times out. It also took the
+bumps down from 4.30 to 1.35 per mission, as in S3.
+
+A mission counts as exposed when an opening lies between its start and its
+goal. The two sides differ in how many missions that is, 12 without the
+monitor and 10 with it, because after a fall the robot restarts at the spawn
+and its next mission begins from there. On exposed missions alone the picture
+is the same: 0.58 falls per mission without the monitor, none with it, and 2
+rooms reached either way.
+
+\begin{table}[t]
+\caption{Floor openings: the 20 missions of Table~\ref{tab:loop} with two
+openings per floor, on the CoreML stack. Exposed: an opening lies between
+the mission's start and its goal.}
+\label{tab:drops}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+% From runs/closed_loop/s5.jsonl via tools/report_loop.py.
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Missions & Monitor & Reached & Clean & Median s & Bumps & Stops & Falls \\
+\midrule
+all & off & 7/20 & 5/20 & 13 & 4.30 & -- & 0.35 \\
+all & on & 7/20 & 6/20 & 10 & 1.35 & 3.60 & 0.00 \\
+exposed & off & 2/12 & 2/12 & 15 & 2.42 & -- & 0.58 \\
+exposed & on & 2/10 & 2/10 & 22 & 0.00 & 5.30 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Real Photos}
 \label{sec:real}
