@@ -1,0 +1,6 @@
+# The photo demo only (python -m minifsd.demo.run), with plain pip on any OS.
+# The full project (ROS 2, MuJoCo, training) uses pixi: see README.md.
+# Versions match pixi.lock.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0

@@ -1,208 +1,289 @@
 # Mini FSD
 
-A small differential-drive robot in a MuJoCo simulation drives itself to a named
-room ("go to room 103") with one forward camera as its only obstacle sensor. ROS
-2 Jazzy and Nav2 plan and follow the route. Three learned models see the world
-for it: a floor segmenter (frozen DINOv2-S with a trained head), a depth network
-distilled from Depth Anything V2, and a YOLO26n detector for people, obstacles,
-doors and room signs. They were trained almost entirely on frames from my own
-simulator's data engine, tested on real hallway photos, and run together on an 8
-GB M1 MacBook Air: 53 ms per frame on an idle laptop, against a 50 ms budget,
-and 118 ms at p95 with the rest of the robot running. A safety monitor stops the
-robot when it is about to drive onto ground the floor model has not seen. This
-is my final project for CS5330 (Pattern Recognition and Computer Vision) at
-Northeastern University. The report is
-[docs/report/main.tex](docs/report/main.tex).
+Mini FSD is a simulated indoor robot that drives to a named room ("go to room
+103") with one forward camera as its only obstacle sensor. Three small models
+read each camera frame: a floor segmenter (a linear head on frozen DINOv2-S
+features), a depth network distilled from Depth Anything V2, and a YOLO26n
+detector for people, obstacles, doors and room signs. I trained them almost
+entirely on images from my own data engine in MuJoCo, then tested them on real
+hallway photos. ROS 2 and Nav2 plan and steer, and a safety monitor stops the
+robot before it drives onto ground the floor model has not seen. Everything runs
+on an 8 GB M1 MacBook Air. I built it as my final project for CS5330 (Pattern
+Recognition and Computer Vision) at Northeastern University; the write-up is in
+[docs/report](docs/report/main.tex).
+
+![A held-out sim frame, the floor and boxes the robot's models found in it, and their depth estimate](docs/images/perception.png)
+
+| Result                                                        | Value               |
+| ------------------------------------------------------------- | ------------------- |
+| Floor IoU on a real test floor, scored once                   | 0.813               |
+| Perception time per frame, all three models, idle M1          | 53 ms (from 290 ms) |
+| Bumps per mission with the safety monitor, 60 paired missions | 2.32 (5.57 without) |
+| Falls into floor openings with the monitor                    | none                |
+| Tests (pytest and Hypothesis property tests)                  | about 670           |
 
 ## Contents
 
-- [Environment setup](#environment-setup)
-- [Trained weights](#trained-weights)
-- [Inference on a folder of images](#inference-on-a-folder-of-images)
-- [Data](#data)
-- [Training](#training)
-- [Reproducing the report's results](#reproducing-the-reports-results)
-- [Running the robot](#running-the-robot)
+- [Try it](#try-it)
+  - [Run the models on your own photos](#run-the-models-on-your-own-photos)
+  - [Drive the robot](#drive-the-robot)
+  - [Troubleshooting](#troubleshooting)
+- [How it works](#how-it-works)
+- [Reproducing the results](#reproducing-the-results)
+  - [Data](#data)
+  - [Training](#training)
+  - [Evaluation](#evaluation)
 - [Repository layout](#repository-layout)
-- [Tests and linting](#tests-and-linting)
+- [Development](#development)
 - [License](#license)
 
-## Environment setup
+## Try it
 
-Requirements: an Apple Silicon Mac with macOS 14 or later, and
-[pixi](https://pixi.sh) (`curl -fsSL https://pixi.sh/install.sh | sh`). ROS 2
-installs on macOS only from conda packages (RoboStack), so the project uses pixi
-instead of pip or plain conda. `pixi.toml` lists the dependencies and
-`pixi.lock` pins the exact build of every package, so `pixi install` gives the
-same environment I used.
+There are two ways in. The photo demo runs on any computer with Python 3.12 and
+takes about five minutes. The robot needs an Apple Silicon Mac, because ROS 2
+installs on macOS only from the RoboStack conda builds that this project pins.
+
+| Step                                                                          | Download     | Disk         | Time, first run                                               |
+| ----------------------------------------------------------------------------- | ------------ | ------------ | ------------------------------------------------------------- |
+| Photo demo: pip packages and models                                           | about 250 MB | about 600 MB | 5 min                                                         |
+| Robot: `pixi install` (ROS 2, Nav2, MuJoCo)                                   | about 2 GB   | 6.2 GB       | 15 to 30 min on a fast connection, over an hour on a slow one |
+| Robot: first launch (builds the ROS packages, compiles the models for CoreML) | none         | small        | about 3 min                                                   |
+| Training and evaluation: `pixi install -e cv` (PyTorch)                       | about 1 GB   | 2.2 GB       | 10 min                                                        |
+
+### Run the models on your own photos
+
+Any OS, Python 3.12:
 
 ```shell
 git clone https://github.com/SegunAdewola/mini-fsd.git
 cd mini-fsd
-pixi install          # the default env: ROS 2, MuJoCo, our package (several GB)
-pixi install -e cv    # torch and transformers, for training and the harness
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && pip install -e .
+curl -LO https://github.com/SegunAdewola/mini-fsd/releases/download/v1.0/models-demo.zip
+unzip models-demo.zip            # writes data/models/
+python -m minifsd.demo.run --input path/to/photos --output runs/demo --variant fp32
 ```
 
-There are five environments, so torch never has to share an install with ROS:
+For each photo the demo writes `<name>_overlay.png`, with the floor tinted green
+and the detector's boxes drawn, and `<name>_depth.png`, with nearer surfaces
+brighter. It reads JPEG and PNG, and phone photos come out upright. Expect about
+a second per photo on a laptop CPU:
 
-| Environment | What it has                                        | Used for              |
-| ----------- | -------------------------------------------------- | --------------------- |
-| `default`   | ROS 2 Jazzy, Nav2, MuJoCo, ONNX Runtime, `minifsd` | the robot, the demo   |
-| `core`      | `minifsd` and its tests, no ROS                    | CI                    |
-| `cv`        | `core` plus PyTorch and transformers               | training, the harness |
-| `lint`      | linters only                                       | git hooks, CI         |
-| `report`    | tectonic (LaTeX)                                   | building the report   |
+```text
+  hallway.jpg: 1003 ms, 3 boxes
+  office.jpg: 949 ms, 0 boxes
+2 photos, results in runs/demo/
+```
 
-The versions that matter, all from `pixi.lock`:
+On an Apple Silicon Mac, leave out `--variant fp32` to run the robot's own
+configuration (CoreML, floor model at 196 px). That takes about 95 ms a photo,
+after a one-time compile of about 90 s.
 
-| Package      | Version                                         |
-| ------------ | ----------------------------------------------- |
-| Python       | 3.12.16                                         |
-| PyTorch      | 2.14.1 (CPU, Apple Accelerate BLAS)             |
-| torchvision  | 0.29.2                                          |
-| transformers | 5.24.0                                          |
-| ONNX Runtime | 1.32.0                                          |
-| OpenCV       | 5.1.0                                           |
-| NumPy        | 2.5.5                                           |
-| MuJoCo       | 4.0.1                                           |
-| ROS 2        | Jazzy (`ros-jazzy-desktop` 0.11.0, Nav2 1.3.13) |
+### Drive the robot
 
-Training ran on GPUs (Colab and Northeastern's Explorer cluster), which pip
-install the same torch and transformers versions. See [Training](#training).
+Apple Silicon Mac, macOS 14 or later. Install [pixi](https://pixi.sh) first:
 
-## Trained weights
+```shell
+curl -fsSL https://pixi.sh/install.sh | sh     # then open a new terminal
+git clone https://github.com/SegunAdewola/mini-fsd.git
+cd mini-fsd
+pixi install                                   # the long step, see the table above
+curl -LO https://github.com/SegunAdewola/mini-fsd/releases/download/v1.0/models-demo.zip
+unzip models-demo.zip
+pixi run test                                  # optional: about 670 tests, ends "passed"
+```
 
-Weights are not in git. They are attached to the
+Start the simulator, Nav2, the camera models and the safety monitor:
+
+```shell
+pixi run nav perception:=model monitor:=true
+```
+
+RViz opens with the map on the right and the camera, perception overlay and
+depth on the left. **Wait until the terminal prints
+`running the picked models from ...`.** On the first launch this takes about 90
+s while CoreML compiles the models; after that it takes about 20 s. A mission
+sent before then fails.
+
+Then, in a second terminal in the same folder, send the robot to a room. The
+rooms are 101 to 108:
+
+```shell
+pixi run go 103
+```
+
+The launch terminal prints `accepted: room 103` and, when the robot gets there,
+`succeeded: room 103`. You can also click **2D Goal Pose** in RViz and drag an
+arrow anywhere on the map.
+
+Options for `pixi run nav`, all optional:
+
+| Option              | Default | What it does                                                        |
+| ------------------- | ------- | ------------------------------------------------------------------- |
+| `perception:=model` | `truth` | `truth` reads obstacles from the simulator; `model` from the camera |
+| `monitor:=true`     | `false` | the safety monitor between Nav2 and the robot                       |
+| `people:=2`         | `0`     | people walking the hallway                                          |
+| `drops:=2`          | `0`     | openings cut into the hallway floor                                 |
+| `seed:=7`           | `0`     | a different generated floor plan                                    |
+
+To drive by hand instead, run `pixi run sim`, then `pixi run teleop` in a second
+terminal.
+
+### Troubleshooting
+
+- **`pixi install` stops while fetching package metadata.** Run it again; it
+  resumes. On a slow connection, `pixi install --frozen` skips the metadata
+  check and installs exactly what `pixi.lock` lists.
+- **A mission fails straight away.** The camera models were still loading. Wait
+  for `running the picked models`, then send it again.
+- **The robot turns on the spot near a box.** The safety monitor is refusing
+  ground the floor model has not marked as floor, which is what it is for. A box
+  with a person beside it can close a hallway completely; send the robot to
+  another room.
+- **RViz prints shader errors at startup.** They are harmless on macOS.
+- **macOS asks to allow incoming connections.** It shouldn't, because ROS
+  traffic is kept on this machine (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`).
+  If it does, allow it or deny it; both work.
+
+## How it works
+
+![The running system](docs/images/system.png)
+
+The simulator renders the robot's 320x240 camera. Each frame goes through the
+three models in parallel. Depth, scaled to metres from the camera's known height
+above the floor, becomes obstacle points in Nav2's local costmap, together with
+the bottom edges of confident person and obstacle boxes. The floor mask goes to
+the safety monitor, which keeps a short memory of where it has seen floor and
+blocks any forward command whose stopping path has not been seen as floor.
+
+**The data engine.** Every training image is rendered from a random floor plan
+with random lighting, textures, glass, furniture, camera height and camera
+noise. Labels come out of the renderer exactly: a floor mask, depth in
+millimetres, and COCO boxes. Splits are by floor-plan seed, so no layout appears
+in two splits.
+
+![Four validation frames from the data engine and their labels](docs/images/engine.png)
+
+**Picking models under a budget.** Every candidate went through one harness that
+scores accuracy and times it under a two-thread cap, with p50 and p95 latency
+and peak memory. Models were picked on held-out real images (NYUv2 and a
+validation floor), because sim scores barely separated them. The floor model is
+a linear probe on frozen DINOv2-S; it beat fine-tuned SegFormer-B0 on the real
+validation images and is faster.
+
+![Floor IoU against latency on real validation images](docs/images/e2-front.png)
+
+**The safety monitor.** With the monitor on, the robot bumped into things less
+than half as often over the same 60 missions, and it stopped short of every
+floor opening. It did not reach more rooms, because Nav2's planner never learns
+what the monitor refused.
+
+![Bumps per mission with and without the safety monitor](docs/images/s3.png)
+
+The design is in [docs/design.md](docs/design.md), and each decision someone
+might question has a short record in [docs/decisions](docs/decisions/).
+
+## Reproducing the results
+
+The full pipeline needs the `cv` environment (`pixi install -e cv`) and the data
+below. Training needs a GPU; I used Colab and Northeastern's Explorer cluster.
+The trained weights are on the
 [v1.0 release](https://github.com/SegunAdewola/mini-fsd/releases/tag/v1.0):
 
-| File               | Size         | What it holds                              |
-| ------------------ | ------------ | ------------------------------------------ |
-| `models-demo.zip`  | about 190 MB | the three models the robot runs, as ONNX   |
-| `models-all.zip`   | about 1.3 GB | every trained model the report scores      |
-| `results-logs.zip` | under 1 MB   | the result logs behind the report's tables |
+| File               | Size   | What it holds                                    |
+| ------------------ | ------ | ------------------------------------------------ |
+| `models-demo.zip`  | 186 MB | the three models the robot runs, as ONNX         |
+| `models-all.zip`   | 1.3 GB | every trained model the report scores            |
+| `results-logs.zip` | 22 KB  | the result logs behind every table in the report |
 
-Each zip unpacks into the right place from the repo root:
+Each zip unpacks into the right place from the repo root. The versions that
+matter, all pinned in `pixi.lock`: Python 3.12.16, PyTorch 2.14.1 (CPU, Apple
+Accelerate), torchvision 0.29.2, transformers 5.24.0, ONNX Runtime 1.32.0,
+OpenCV 5.1.0, NumPy 2.5.5, MuJoCo 4.0.1, and ROS 2 Jazzy with Nav2 1.3.13.
+
+### Data
+
+Nothing here is in git. Everything goes under `data/`, which git ignores.
+
+**NYU Depth V2**, real indoor photos with depth and per-pixel labels:
 
 ```shell
-curl -LO https://github.com/SegunAdewola/mini-fsd/releases/download/v1.0/models-demo.zip
-unzip models-demo.zip      # writes data/models/...
+mkdir -p data/nyuv2
+curl -L -o data/nyuv2/nyu_depth_v2_labeled.mat https://horatio.cs.nyu.edu/mit/silberman/nyu_depth_v2/nyu_depth_v2_labeled.mat   # 3 GB
+curl -L -o data/nyuv2/splits.mat https://horatio.cs.nyu.edu/mit/silberman/indoor_seg_sup/splits.mat
 ```
 
-The demo and the robot need only `models-demo.zip`. The harness needs
-`models-all.zip`. Depth Anything V2 Small, the depth teacher, comes from Hugging
-Face (`depth-anything/Depth-Anything-V2-Small-hf`) and is in `models-all.zip` as
-downloaded.
+`nyuv2-test` is the official 654-image test split. `nyuv2-val` (200 images) and
+`nyuv2-fit` (100) are fixed samples of the official train split, used to pick
+models and to fit the depth scale.
 
-## Inference on a folder of images
-
-One command runs the robot's three models on every photo in a folder:
+**Simulator frames.** v10 is the set every picked model trained on: 450 train
+plans and 25 each for val and test, 20 frames a plan, about 10 minutes and 1.3
+GB on an M1.
 
 ```shell
-pixi run python -m minifsd.demo.run --input path/to/photos --output runs/demo
+for split_plans in train:450 val:25 test:25; do
+  pixi run python -m minifsd.data.datagen --split "${split_plans%%:*}" \
+    --plans "${split_plans##*:}" --furniture --clutter 10 --out data/sim/v10
+done
 ```
 
-For each photo it writes `<name>_overlay.png` (floor tinted green, boxes drawn)
-and `<name>_depth.png` (relative depth as a colour map), and prints the time per
-photo. It reads JPEG and PNG, and phone photos come out upright. The first run
-compiles the models for CoreML, which took 1.5 minutes on my M1; later runs
-start in about 20 seconds. Flags:
-
-- `--models DIR`: where the ONNX files are (default `data/models`).
-- `--variant picked|fp32`: `picked` is what the robot runs (CoreML, floor model
-  at 196 px). `fp32` runs everything on the CPU at full size and is the one to
-  use off a Mac.
-- `--threads N`: the CPU thread cap (default 2, the report's budget).
-
-## Data
-
-No dataset is in the repository. Everything goes under `data/`, which git
-ignores. Four sources:
-
-**NYU Depth V2** (real indoor photos with depth and per-pixel labels). Two files
-into `data/nyuv2/`:
+The set with floor openings adds `--drops 2` and starts at each split's 1,000th
+seed, so it shares no plan with v10:
 
 ```shell
-mkdir -p data/nyuv2 && cd data/nyuv2
-curl -LO https://horatio.cs.nyu.edu/mit/silberman/nyu_depth_v2/nyu_depth_v2_labeled.mat   # about 3 GB
-curl -LO https://horatio.cs.nyu.edu/mit/silberman/indoor_seg_sup/splits.mat
-cd ../..
+pixi run python -m minifsd.data.datagen --split train --plans 100 --first-plan 1000 \
+  --furniture --clutter 10 --drops 2 --out data/sim/v10-drops
+pixi run python -m minifsd.data.datagen --split val --plans 25 --first-plan 1000 \
+  --furniture --clutter 10 --drops 2 --out data/sim/v10-drops
 ```
 
-The harness takes its splits from these: `nyuv2-test` is the official 654,
-`nyuv2-val` and `nyuv2-fit` are fixed samples of the official train set
-(`minifsd.eval.harness`). I chose models on `nyuv2-val` only.
-
-**Simulator frames** (the training data). The data engine renders RGB, an exact
-floor mask, depth and COCO boxes from random floor plans, with the camera,
-lighting, textures, glass and camera noise randomized. Splits are by floor-plan
-seed, so no layout appears in two splits. v10, the set every picked model
-trained on (about 10 minutes and 1.3 GB on the M1):
+**COCO 2017 people**, real people for the detector, since the sim has none. The
+script downloads only the images it keeps:
 
 ```shell
-pixi run python -m minifsd.data.datagen --split train --plans 450 --furniture --clutter 10 --out data/sim/v10
-pixi run python -m minifsd.data.datagen --split val --plans 25 --furniture --clutter 10 --out data/sim/v10
-pixi run python -m minifsd.data.datagen --split test --plans 25 --furniture --clutter 10 --out data/sim/v10
-```
-
-The floor-openings set from the report's Drops section adds `--drops 2`, on
-seeds from the 1,000th of each split so none is a v10 plan:
-
-```shell
-pixi run python -m minifsd.data.datagen --split train --plans 100 --first-plan 1000 --furniture --clutter 10 --drops 2 --out data/sim/v10-drops
-pixi run python -m minifsd.data.datagen --split val --plans 25 --first-plan 1000 --furniture --clutter 10 --drops 2 --out data/sim/v10-drops
-```
-
-**COCO 2017 people** (real people for the detector; the sim has none). Download
-the annotations, then the script fetches only the images it keeps:
-
-```shell
-mkdir -p data/coco && curl -L -o data/coco/annotations_trainval2017.zip \
-  http://images.cocodataset.org/annotations/annotations_trainval2017.zip
-unzip data/coco/annotations_trainval2017.zip -d data/coco
+mkdir -p data/coco
+curl -L -o data/coco/annotations.zip http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+unzip data/coco/annotations.zip -d data/coco
 pixi run python -m minifsd.data.coco_people --split train2017 --n 5000 \
   --annotations data/coco/annotations/instances_train2017.json --out data/coco-people/train
 pixi run python -m minifsd.data.coco_people --split val2017 --n 500 \
   --annotations data/coco/annotations/instances_val2017.json --out data/coco-people/val
 ```
 
-**Real hallway photos** (the test set). I took these with a Pixel 8a on floors
-of one campus building and labelled them myself with `tools/label_real.py`. They
-are not published: they show campus interiors and people who did not agree to be
-in a public dataset. `docs/real-photo-manifest.json` records the SHA-256 of
-every photo, so the frozen split can be checked but not rebuilt. The protocol is
-in [docs/real-photo-protocol.md](docs/real-photo-protocol.md).
+**Real hallway photos.** I took 60 photos a floor with a Pixel 8a in one campus
+building and labelled them with `tools/label_real.py`. They are not published,
+because they show campus interiors and people who did not agree to be in a
+public dataset. [docs/real-photo-manifest.json](docs/real-photo-manifest.json)
+records the SHA-256 of every photo, so the split is fixed and checkable. The
+protocol is in [docs/real-photo-protocol.md](docs/real-photo-protocol.md).
 
-## Training
+### Training
 
-Training ran on GPUs: Colab for the first runs, then Explorer
-([ADR 0007](docs/decisions/)). The logic lives in `minifsd.train`, and each
-module resumes from its last checkpoint, so a dropped session or an 8-hour Slurm
-limit costs at most one epoch. The floor, depth, HydraNet and YOLO configs fix
-their seeds (the starting weights and the data order); RF-DETR is left on its
-library's default. The hyperparameters are in each module's config and the
-report's Methodology section.
+Each module in `minifsd.train` resumes from its last checkpoint, so a dropped
+Colab session or an 8-hour Slurm limit costs at most one epoch. The floor,
+depth, HydraNet and YOLO configs fix their seeds; RF-DETR uses its library's
+default. Hyperparameters are in each module's `Config`.
 
-1. Pack the datasets for upload (Drive and Explorer are slow with many small
-   files):
+1. Zip the datasets for upload:
    `pixi run python -m minifsd.train.pack --out data/packs data/sim/v10 data/coco-people`
-1. On Colab, open [notebooks/train_colab.ipynb](notebooks/train_colab.ipynb),
-   set `RUN` and the module, and run all cells. On Explorer, run
-   `scripts/explorer/setup.sh` once on a GPU node, then submit
-   `scripts/explorer/train.sbatch MODULE [FLAGS]`; examples are at the top of
-   that file.
-1. The modules, with `D` the data folder and `R` the runs folder:
+1. On Colab, run [notebooks/train_colab.ipynb](notebooks/train_colab.ipynb). On
+   a Slurm cluster, run `scripts/explorer/setup.sh` once on a GPU node, then
+   `sbatch scripts/explorer/train.sbatch MODULE [FLAGS]`.
 
-| Model                           | Command                                                                                                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Floor, DINOv2-S head (the pick) | `python -m minifsd.train.dino --train $D/v10/train --val $D/v10/val --run-dir $R/floor-dinov2-s-v10`                                                                            |
-| Floor, SegFormer-B0             | `python -m minifsd.train.segformer --train $D/v10/train --val $D/v10/val --run-dir $R/floor-segformer-b0-v10`                                                                   |
-| Detector, YOLO26n (the pick)    | `python -m minifsd.train.yolo --run-dir $R/yolo --train v10=$D/v10/train coco=$D/coco-people/train --val v10=$D/v10/val coco=$D/coco-people/val`                                |
-| Detector, RF-DETR Nano          | `python -m minifsd.train.rf_detr --run-dir $R/rfdetr` with YOLO's `--train` and `--val`                                                                                         |
-| Depth student (the pick)        | `python -m minifsd.train.depth_student teach --nyu $D/nyuv2 --out $D/teach`, then `... train --sim $D/v10/train --teacher $D/teach --val $D/v10/val --run-dir $R/depth-student` |
-| HydraNet-lite (E4)              | `python -m minifsd.train.hydra --train $D/v10/train $D/coco-people/train --val $D/v10/val --run-dir $R/e4`                                                                      |
+With `D` the data folder and `R` the runs folder:
 
-Last, copy each run's `best/` folder to `data/models/<name>/` on the Mac (the
-names in the harness's candidate list), then export the robot's models to ONNX:
+| Model                        | Command                                                                                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Floor, DINOv2-S probe (used) | `python -m minifsd.train.dino --train $D/v10/train --val $D/v10/val --run-dir $R/floor-dinov2-s-v10`                                                                            |
+| Floor, SegFormer-B0          | `python -m minifsd.train.segformer --train $D/v10/train --val $D/v10/val --run-dir $R/floor-segformer-b0-v10`                                                                   |
+| Detector, YOLO26n (used)     | `python -m minifsd.train.yolo --run-dir $R/yolo --train v10=$D/v10/train coco=$D/coco-people/train --val v10=$D/v10/val coco=$D/coco-people/val`                                |
+| Detector, RF-DETR Nano       | `python -m minifsd.train.rf_detr --run-dir $R/rfdetr` with the YOLO `--train` and `--val`                                                                                       |
+| Depth student (used)         | `python -m minifsd.train.depth_student teach --nyu $D/nyuv2 --out $D/teach`, then `... train --sim $D/v10/train --teacher $D/teach --val $D/v10/val --run-dir $R/depth-student` |
+| HydraNet-lite                | `python -m minifsd.train.hydra --train $D/v10/train $D/coco-people/train --val $D/v10/val --run-dir $R/hydra`                                                                   |
+
+Copy each run's `best/` folder to `data/models/<name>/`, using the names in the
+harness's candidate list, then export the robot's models to ONNX:
 
 ```shell
 pixi run -e cv python -m minifsd.perception.onnx_export floor data/models/floor-dinov2-s-v10 data/models/floor-dinov2-s-v10.onnx
@@ -210,89 +291,72 @@ pixi run -e cv python -m minifsd.perception.onnx_export floor data/models/floor-
 pixi run -e cv python -m minifsd.perception.onnx_export depth data/models/depth-student data/models/depth-student.onnx
 ```
 
-YOLO26n exports its own `best.onnx` at the end of training.
+YOLO26n writes its own `best.onnx` at the end of training.
 
-## Reproducing the report's results
+### Evaluation
 
-Every accuracy and latency number in the report comes from one harness, which
-scores any candidate on any dataset under the same 2-thread budget and appends a
-JSON line (with the git commit) to `runs/harness/results.jsonl`:
+Every accuracy and latency number in the report comes from one harness. It
+appends a JSON line with the git commit to `runs/harness/results.jsonl`:
 
 ```shell
 pixi run -e cv python -m minifsd.eval.harness --candidate floor-dinov2-s-v10 --dataset nyuv2-val --threads 2
 pixi run -e cv python -m minifsd.eval.harness --candidate detect-yolo26n --dataset coco:data/sim/v10/val --threads 2
 ```
 
-`--help` lists every candidate. The scripts below run the report's batches. Run
-them plugged in with other apps closed, because the fanless M1 slows down as it
-heats:
+`--help` lists every candidate. The batch scripts below produced the report's
+runs. Run them plugged in with other apps closed, since a fanless M1 slows down
+as it heats.
 
-| Report section                                              | Command                                                            |
-| ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| Model comparison latencies (E1 to E4)                       | `bash scripts/latency.sh`                                          |
-| Edge variants and input size (E6)                           | `bash scripts/latency.sh e6` and `bash scripts/latency.sh e6-size` |
-| The stack's time per frame, loaded (E6.4)                   | `bash scripts/e64_loaded.sh`                                       |
-| Closed loop: safety monitor, faults, openings (S3, F2, S5c) | `caffeinate -i bash scripts/overnight.sh`                          |
-| Real test photos, one floor                                 | `bash scripts/real_test.sh 14` (needs the photos)                  |
+| Results                                             | Command                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| Model latencies                                     | `bash scripts/latency.sh`                                          |
+| Edge variants and input sizes                       | `bash scripts/latency.sh e6` and `bash scripts/latency.sh e6-size` |
+| Time per frame with the robot running               | `bash scripts/e64_loaded.sh`                                       |
+| Closed loop: safety monitor, faults, floor openings | `caffeinate -i bash scripts/overnight.sh`                          |
+| Real test photos, one floor                         | `bash scripts/real_test.sh 14` (needs the photos)                  |
 
-The tables and figures are rebuilt from those logs. To check the report's
-numbers without rerunning anything, unzip `results-logs.zip` from the release
-(it writes `runs/harness/` and `runs/closed_loop/`) and run:
+To check the report's tables without rerunning anything, unzip
+`results-logs.zip` (it writes `runs/harness/` and `runs/closed_loop/`) and run:
 
 ```shell
 pixi run python -m minifsd.eval.report --task floor --metric iou --datasets nyuv2-val sim:data/sim/v10/val --latency-from nyuv2-val
-pixi run python tools/report_loop.py            # S3, F2 and S5c tables
-pixi run python -m minifsd.eval.stack --plot docs/report/figures/stack.pdf
-pixi run -e report report                       # builds docs/report/main.pdf
+pixi run python tools/report_loop.py
+pixi run -e report report        # builds docs/report/main.pdf
 ```
 
-The figure scripts are in `tools/report_*.py`; each one's docstring gives its
-command. Parameter values in the report (the safety monitor's 0.118 s latency,
-the depth fallback fit, the thresholds) are module constants with a comment
-saying where each came from, for example `minifsd.safety.monitor.LATENCY`.
-
-## Running the robot
-
-```shell
-pixi run sim                    # the simulator and RViz
-pixi run teleop                 # in a second terminal: drive with the keyboard
-pixi run nav perception:=model  # Nav2 on the camera models; send goals from RViz
-```
-
-A headless closed-loop run (missions to every room, no RViz):
-
-```shell
-pixi run python tools/closed_loop.py --seeds 0 --rooms 1   # a short dry run
-```
+The figure scripts are `tools/report_*.py`; each docstring gives its command.
+Parameters quoted in the report are module constants with a comment giving their
+source, such as `minifsd.safety.monitor.LATENCY`.
 
 ## Repository layout
 
-The full annotated tree is in [docs/repo.md](docs/repo.md). In short:
+| Path           | What it holds                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| `src/minifsd/` | all the logic, with no ROS imports ([ADR 0003](docs/decisions/0003-functional-core-ros-shell.md)) |
+| `ros2_ws/src/` | thin ROS 2 nodes over `minifsd`: sim, perception, mission, safety, bringup                        |
+| `tests/`       | pytest and Hypothesis tests, mirroring `src/minifsd`                                              |
+| `tools/`       | scripts run by hand: labelling, calibration, closed loop, report figures                          |
+| `scripts/`     | batch runs and the Slurm jobs                                                                     |
+| `notebooks/`   | the Colab training runner                                                                         |
+| `docs/`        | design, decision records, data protocol, report source                                            |
 
-| Path           | What it holds                                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/minifsd/` | all the logic, with no ROS imports ([ADR 0003](docs/decisions/)): world, data, perception, train, eval, safety, demo          |
-| `ros2_ws/src/` | thin ROS 2 nodes over `minifsd`: sim, perception, mission, safety, bringup                                                    |
-| `tests/`       | pytest and Hypothesis tests, mirroring `src/minifsd`                                                                          |
-| `tools/`       | scripts run by hand: labelling, calibration, closed loop, report figures                                                      |
-| `scripts/`     | batch runs (latency, overnight, real test) and the Explorer jobs                                                              |
-| `notebooks/`   | the Colab training runner                                                                                                     |
-| `docs/`        | the [design](docs/design.md), [decisions](docs/decisions/), [implementation plan](docs/implementation-plan.md), report source |
+[docs/repo.md](docs/repo.md) annotates every module.
 
-## Tests and linting
+## Development
 
 ```shell
-pixi run test         # unit and property tests (pytest, Hypothesis)
+pixi run test         # unit and property tests
 pixi run test-ros     # ROS node smoke tests
 pixi run lint         # every linter, through pre-commit
 pixi run typecheck    # mypy
 ```
 
-CI runs the lint job and the ROS-free tests on every push.
+Code follows the Google style guides, enforced by ruff, mypy, markdownlint,
+shellcheck and yamllint in pre-commit and in CI on every push.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE). Third-party models and datasets keep their
+Apache-2.0, see [LICENSE](LICENSE). Third-party models and datasets keep their
 own licenses: YOLO26n weights are AGPL-3.0 (Ultralytics), DINOv2 is Apache-2.0,
-SegFormer's pretrained weights are under NVIDIA's license, NYU Depth V2 and COCO
-under their own terms.
+SegFormer's pretrained weights are under NVIDIA's license, and NYU Depth V2 and
+COCO have their own terms.
