@@ -1401,6 +1401,26 @@ furniture. Floor 14 has only 4 people in it, so the
 person AP there rests on 4 boxes. All labels came from one person, with
 SAM's help.
 
+% New (item 10, Dec 7): the proposal against what was built. For review.
+Against the proposal of November 10, one of the three targets was met. Floor
+IoU on the real test floor reached 0.813 against a target of 0.80. The stack
+ran at 53\,ms per frame, just short of the 20 frames a second asked for, and
+the robot reached 39 of 60 rooms in the monitor runs, well short of the 90\%
+target. Six parts of the plan changed. The robot drives generated floor
+plans and not a rebuilt copy of the campus, since a copy needed angled walls
+and the floor plans cannot be published; the real photos connect the work to
+the campus instead. The photos come from one building, with NYUv2 standing in
+for unseen buildings. EfficientViT-B0 gave way to SegFormer-B0, because
+EfficientViT is no longer maintained and has no usable B0 segmentation
+weights. Stereo depth was dropped to keep the robot to one camera, and the
+three hardware budgets became one thread cap (Section~\ref{sec:e6}). The
+randomization ablation and the fine-tune on 50 real photos were cut: every
+real photo was needed for validation or test, and the sim-only retrain would
+have taken a day of machine time. Reading room signs with OCR and the
+multi-robot extension were not attempted.
+% TODO(review): the proposal assumed 2 m/s; the robot is capped at 0.5 m/s.
+% Add the reason if it matters (MPPI vx_max in nav2.yaml).
+
 \section{Conclusion}
 
 % TODO(P5a): the floor IoU becomes the mean over floors 14 and 2.
