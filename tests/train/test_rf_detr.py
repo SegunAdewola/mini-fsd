@@ -5,6 +5,7 @@ check our side: the COCO folders, fresh start against resume, and the ONNX
 export from the best checkpoint.
 """
 
+import dataclasses
 import json
 import pathlib
 import sys
@@ -108,6 +109,15 @@ def test_a_fresh_run_trains_at_320_then_exports_the_best_checkpoint(
     )
     assert fake_rfdetr.calls[2][1]["shape"] == (320, 320)
     assert onnx == config.run_dir / "rfdetr-nano.onnx"
+
+
+def test_a_run_passes_its_seed_to_rfdetr(
+    tmp_path: pathlib.Path, fake_rfdetr: type[FakeNano]
+) -> None:
+    # rfdetr 1.12.1 seeds nothing unless it is given a seed.
+    config = dataclasses.replace(_config(tmp_path), seed=7)
+    rf_detr.train(config)
+    assert fake_rfdetr.calls[0][1]["seed"] == 7
 
 
 def test_a_run_with_a_checkpoint_resumes_it(

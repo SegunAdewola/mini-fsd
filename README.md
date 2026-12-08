@@ -12,7 +12,7 @@ on an 8 GB M1 MacBook Air. I built it as my final project for CS5330 (Pattern
 Recognition and Computer Vision) at Northeastern University; the write-up is in
 [docs/report](docs/report/main.tex).
 
-![A held-out sim frame, the floor and boxes the robot's models found in it, and their depth estimate](docs/images/perception.png)
+![The robot driving to room 103: its camera, depth and detections on the left, and Nav2's costmap and planned path on the right](docs/images/drive.gif)
 
 | Result                                                        | Value               |
 | ------------------------------------------------------------- | ------------------- |
@@ -158,6 +158,8 @@ the bottom edges of confident person and obstacle boxes. The floor mask goes to
 the safety monitor, which keeps a short memory of where it has seen floor and
 blocks any forward command whose stopping path has not been seen as floor.
 
+![A held-out sim frame, the floor and boxes the robot's models found in it, and their depth estimate](docs/images/perception.png)
+
 **The data engine.** Every training image is rendered from a random floor plan
 with random lighting, textures, glass, furniture, camera height and camera
 noise. Labels come out of the renderer exactly: a floor mask, depth in
@@ -263,9 +265,11 @@ protocol is in [docs/real-photo-protocol.md](docs/real-photo-protocol.md).
 ### Training
 
 Each module in `minifsd.train` resumes from its last checkpoint, so a dropped
-Colab session or an 8-hour Slurm limit costs at most one epoch. The floor,
-depth, HydraNet and YOLO configs fix their seeds; RF-DETR uses its library's
-default. Hyperparameters are in each module's `Config`.
+Colab session or an 8-hour Slurm limit costs at most one epoch. Every config
+fixes its seed. The released RF-DETR checkpoint was trained before its seed was
+added, so a retrain will come close to it but won't match it exactly; RF-DETR
+isn't one of the models the robot runs. Hyperparameters are in each module's
+`Config`.
 
 1. Zip the datasets for upload:
    `pixi run python -m minifsd.train.pack --out data/packs data/sim/v10 data/coco-people`

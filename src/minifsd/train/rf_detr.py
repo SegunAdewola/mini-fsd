@@ -45,6 +45,8 @@ class Config:
     batch_size: int = 16
     grad_accum_steps: int = 1
     lr: float = 1e-4  # rfdetr's default for fine-tuning
+    # rfdetr seeds nothing unless given one (1.12.1: TrainConfig.seed is None).
+    seed: int = 0
 
 
 def prepare(config: Config) -> pathlib.Path:
@@ -79,6 +81,7 @@ def train(config: Config) -> pathlib.Path:
         "batch_size": config.batch_size,
         "grad_accum_steps": config.grad_accum_steps,
         "lr": config.lr,
+        "seed": config.seed,
     }
     last = config.run_dir / RESUME
     if last.exists():
