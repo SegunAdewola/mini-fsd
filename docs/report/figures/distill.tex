@@ -4,13 +4,7 @@
 \begin{tikzpicture}[
     font=\footnotesize,
     >={Stealth[length=4pt]},
-    box/.style={draw=black!70, rounded corners=1pt, align=center,
-      minimum height=7mm, inner sep=2pt},
-    data/.style={box, dashed},
-    frozen/.style={box, fill=black!10},
-    trained/.style={box, fill=blue!12},
-    lbl/.style={font=\scriptsize, inner sep=1pt, align=center},
-    flow/.style={->, black!80},
+    trained/.style={learned},
   ]
   \node[data, minimum width=19mm] (nyu) at (1.0, 0)
     {495 NYUv2\\training images};

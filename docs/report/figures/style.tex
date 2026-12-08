@@ -1,0 +1,34 @@
+% The diagrams' shared look: one colour per role, so a block's colour means
+% the same thing in every figure. Fills are pale so text stays black on
+% them and the figures survive greyscale print; each role also has a darker
+% border of its own hue. Loaded once, from main.tex's preamble.
+%
+%   sim      the simulator (sand)
+%   data     a dataset, real or rendered (dashed, unfilled)
+%   frozen   a learned model that is not trained here (grey)
+%   learned  a model trained here (blue)
+%   plan     planning and missions: Nav2, the floor plan (green)
+%   safety   the safety monitor (orange)
+\definecolor{simfill}{HTML}{F3EEE3}
+\definecolor{simline}{HTML}{8C7B5A}
+\definecolor{frozenfill}{HTML}{E8E8E6}
+\definecolor{frozenline}{HTML}{6E6E6A}
+\definecolor{learnedfill}{HTML}{DDE8F8}
+\definecolor{learnedline}{HTML}{2A78D6}
+\definecolor{planfill}{HTML}{E2F0E3}
+\definecolor{planline}{HTML}{3B8A4E}
+\definecolor{safetyfill}{HTML}{FBE6D5}
+\definecolor{safetyline}{HTML}{C8681E}
+\tikzset{
+  box/.style={draw=black!70, line width=0.6pt, rounded corners=2pt,
+    align=center, minimum height=7mm, inner sep=2.5pt},
+  sim/.style={box, draw=simline, fill=simfill},
+  data/.style={box, dashed, draw=black!60},
+  frozen/.style={box, draw=frozenline, fill=frozenfill},
+  learned/.style={box, draw=learnedline, fill=learnedfill},
+  plan/.style={box, draw=planline, fill=planfill},
+  safety/.style={box, draw=safetyline, fill=safetyfill},
+  lbl/.style={font=\scriptsize, inner sep=1pt, align=center},
+  flow/.style={->, black!75, line width=0.6pt},
+  line/.style={black!75, line width=0.6pt},
+}

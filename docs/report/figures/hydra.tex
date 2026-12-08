@@ -3,13 +3,7 @@
 \begin{tikzpicture}[
     font=\footnotesize,
     >={Stealth[length=4pt]},
-    box/.style={draw=black!70, rounded corners=1pt, align=center,
-      minimum height=7mm, inner sep=2pt},
-    frozen/.style={box, fill=black!10},
-    trained/.style={box, fill=blue!12},
-    lbl/.style={font=\scriptsize, inner sep=1pt, align=center},
-    flow/.style={->, black!80},
-    line/.style={black!80},
+    trained/.style={learned},
   ]
   \node[lbl] (rgb) at (4.2, 0) {RGB, $238\times322$};
   \node[frozen, minimum width=76mm] (dino) at (4.2, -0.9)

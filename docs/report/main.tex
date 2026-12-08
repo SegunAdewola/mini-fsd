@@ -20,6 +20,7 @@
 % readable.
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
+\input{figures/style.tex}
 
 \begin{document}
 
@@ -28,7 +29,8 @@ Trained on Synthetic Data, Tested on Real Photos}
 
 \author{\IEEEauthorblockN{Oluwasegun Adewola}
 \IEEEauthorblockA{CS5330 Pattern Recognition and Computer Vision\\
-Northeastern University}}
+Northeastern University\\
+adewola.ol@northeastern.edu}}
 
 \maketitle
 
@@ -137,9 +139,9 @@ and the messages between them.
 \begin{figure}[t]
 \centering
 \input{figures/system.tex}
-\caption{The running system. The camera models (shaded) turn each image into
+\caption{The running system. The camera models (blue) turn each image into
 obstacle points for Nav2's local costmap and a floor mask for the safety
-monitor. The monitor passes Nav2's velocity commands to the robot or stops
+monitor (orange). Green: planning; sand: the simulator. The monitor passes Nav2's velocity commands to the robot or stops
 them. The simulator also sends odometry and transforms to every node, which
 the figure leaves out.}
 \label{fig:system}
@@ -192,9 +194,21 @@ tested on a layout it trained on.
 
 \subsection{Randomization}
 
+\begin{figure*}[t]
+\centering
+% From tools/report_engine.py: v10 val frames, picked by rule.
+\includegraphics[width=\textwidth]{figures/engine.pdf}
+\caption{Four validation frames from the data engine, each picked as the
+extreme of one randomization: the lowest camera, the highest, the most glass
+in the hallway front and the dimmest light. Top: the frame with its boxes.
+Bottom: its floor mask (blue). The frames are $320\times240$, as the robot's
+camera sees them.}
+\label{fig:engine}
+\end{figure*}
+
 Following domain randomization~\cite{tobin2017domain}, each plan draws its
 own materials and lighting, and each frame its own camera
-(Table~\ref{tab:randomization}). Camera heights run from 0.3 to 1.6\,m. The
+(Table~\ref{tab:randomization}, Figure~\ref{fig:engine}). Camera heights run from 0.3 to 1.6\,m. The
 robot's camera sits at 0.5\,m, and the upper end matches a phone held at the
 chest, which is how I took the real photos. Each floor uses one of four
 patterns. Walls, doors and furniture get muted colours in four plans out of
@@ -436,8 +450,8 @@ detector and the depth model.
 \centering
 \includegraphics[width=\columnwidth]{figures/e2-front.pdf}
 \caption{Floor IoU on nyuv2-val against median latency on the M1 (log
-scale). Filled points and the steps are the Pareto front; the dashed line is
-the 50\,ms budget.}
+scale). Filled points are the Pareto front; the dashed line is the 50\,ms
+budget.}
 \label{fig:e2-front}
 \end{figure}
 
@@ -576,7 +590,7 @@ offset. Figure~\ref{fig:hydra} shows the layout.
 \centering
 \input{figures/hydra.tex}
 \caption{HydraNet-lite. The frozen backbone (grey) runs once per image, and
-only the heads (shaded) train. The floor probe reads the patch tokens
+only the heads (blue) train. The floor probe reads the patch tokens
 directly, and the depth and box heads share a neck at twice that
 resolution.}
 \label{fig:hydra}
@@ -915,13 +929,22 @@ perception, the parallel CoreML stack of Section~\ref{sec:e6}, without the
 monitor and with it, three times over (Table~\ref{tab:monitor}). Across the
 60 pairs the monitor cut the bumps from 5.57 to 2.32 per mission, and it
 lowered them in each of the three runs, from 6.70, 5.40 and 4.60 to 3.15, 1.90
-and 1.90. It made the robot slower, with a median time of 21\,s against 12\,s,
+and 1.90 (Figure~\ref{fig:s3}). It made the robot slower, with a median time of 21\,s against 12\,s,
 because the robot waits at each stop. It did not change how many rooms were
 reached: 39 of 60 either way. With the monitor, 46 missions had no bump at
 all, against 34 without it. Mission by mission it had fewer bumps in 22 and
 more in 11. A sign test on 22 against 11 gives $p = 0.08$. The direction held
 in every run, but three runs of 20 missions still do not rule out chance at
 the usual 0.05.
+
+\begin{figure}[t]
+\centering
+% From tools/report_loop.py --plot-s3.
+\includegraphics[width=\columnwidth]{figures/s3.pdf}
+\caption{Bumps per mission without and with the safety monitor, for each
+of the three runs of the 20 missions and for the three pooled.}
+\label{fig:s3}
+\end{figure}
 
 \begin{table}[t]
 \caption{The safety monitor: the 20 missions of Table~\ref{tab:loop}. The
@@ -1021,7 +1044,7 @@ The first openings showed the floor below as a flat, evenly lit grey patch
 pixels inside them floor at every distance from 0.5 to 2.5\,m. It had never
 seen an opening, but the render gave it little to go on, since nothing in it
 looked like a drop. I lined each opening with walls down to a dark floor 3\,m
-below, so that it looks like a pit. The model then called 28 to 91\% of those
+below, so that it looks like a pit. The model then called 33 to 91\% of those
 pixels floor, depending on distance, and it also lost some of the real floor
 around the opening. A cell counts as not floor if any of its pixels does, so
 a partial detection can still stop the robot.
@@ -1060,31 +1083,113 @@ rooms reached either way.
 
 \begin{table}[t]
 \caption{Floor openings: the 20 missions of Table~\ref{tab:loop} with two
-openings per floor, on the CoreML stack. Exposed: an opening lies between
+openings per floor, on the CoreML stack, with the v10 floor probe and with
+the probe trained with openings (drops). Exposed: an opening lies between
 the mission's start and its goal.}
 \label{tab:drops}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
-% From runs/closed_loop/s5.jsonl via tools/report_loop.py.
-\begin{tabular}{@{}llrrrrrr@{}}
+% From runs/closed_loop/s5.jsonl (v10) and s5-drops.jsonl (drops) via
+% tools/report_loop.py.
+\begin{tabular}{@{}lllrrrrrr@{}}
 \toprule
-Missions & Monitor & Reached & Clean & Median s & Bumps & Stops & Falls \\
+Probe & Missions & Mon. & Reached & Clean & Med.\,s & Bumps & Stops & Falls \\
 \midrule
-all & off & 7/20 & 5/20 & 13 & 4.30 & -- & 0.35 \\
-all & on & 7/20 & 6/20 & 10 & 1.35 & 3.60 & 0.00 \\
-exposed & off & 2/12 & 2/12 & 15 & 2.42 & -- & 0.58 \\
-exposed & on & 2/10 & 2/10 & 22 & 0.00 & 5.30 & 0.00 \\
+v10 & all & off & 7/20 & 5/20 & 13 & 4.30 & -- & 0.35 \\
+v10 & all & on & 7/20 & 6/20 & 10 & 1.35 & 3.60 & 0.00 \\
+v10 & exposed & off & 2/12 & 2/12 & 15 & 2.42 & -- & 0.58 \\
+v10 & exposed & on & 2/10 & 2/10 & 22 & 0.00 & 5.30 & 0.00 \\
+\midrule
+drops & all & off & 9/20 & 5/20 & 17 & 2.75 & -- & 0.45 \\
+drops & all & on & 5/20 & 3/20 & 11 & 4.90 & 7.00 & 0.00 \\
+drops & exposed & off & 3/12 & 2/12 & 17 & 0.67 & -- & 0.75 \\
+drops & exposed & on & 1/10 & 1/10 & 15 & 8.10 & 12.20 & 0.00 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+% S5f: runs/harness/s5f.jsonl (196 px through CoreML, as the robot runs it)
+% and tools/report_holes.py (seed 0, 6 clutter objects, one frame per
+% distance). Training: Explorer job 12484279, best epoch 9 of 10.
+Up to here the floor model had never been trained on an opening. I rendered
+2{,}000 more training frames from 100 new floor plans, with openings cut as
+above, and in half of them the camera faces an opening from 0.5 to 2.5\,m
+away. The DINOv2-S backbone stays frozen, as in Section~\ref{sec:e2}, so only
+a new probe trains, on the 9{,}000 v10 frames and the 2{,}000 new ones
+together. I picked its epoch on the two validation sets pooled.
+Table~\ref{tab:holes} and Figure~\ref{fig:holes} compare the two probes at
+the robot's 196\,px through CoreML. The robot keeps the v10 probe for every other result in this report.
+I decided that before training, so the new one is an ablation.
+
+The new probe calls far less of a hole floor. At 0.5\,m it calls 17\% of the
+hole floor, where v10 called 91\%, and out to 2\,m it stays between 8 and
+22\%. Further out the hole covers only about 1{,}000 pixels, and the share
+rises to about 30\%. It also finds a little more of the real floor, 91 to
+96\% of it against v10's 82 to 95\%. The cost on frames without openings is small: 0.944 against 0.946 on
+v10 val, and 0.784 for both on floor 15. It gains 0.04 on the
+validation frames with openings and 0.03 on NYUv2. The hole shares come from
+one rendered frame per distance, so they show how large the change is, not
+how much it varies.
+
+% S5f closed loop: runs/closed_loop/s5-drops.jsonl via tools/report_loop.py.
+I reran the missions of Table~\ref{tab:drops} with the new probe (its lower
+rows), and the missions could not tell the two probes apart. Without the
+monitor the floor mask steers nothing: it feeds only the monitor
+(Figure~\ref{fig:system}), and Nav2's costmap ignores the points that depth
+returns through an opening. The robot fell in 9 missions against v10's 7.
+Mission by mission it fell more in 2 and less in none, which is chance
+($p = 0.5$). With the monitor neither probe fell. The new probe stopped the
+robot more often, 7.0 times per mission against 3.6, and it reached 5 rooms
+against 7. Its bumps rose from 1.35 to 4.90 per mission, but two missions on
+one floor account for 80 of its 98 bumps, and mission by mission it bumped
+less in 4 and more in 5. One run of each lies within the spread that S3 found
+between identical runs. The probe's gain in Figure~\ref{fig:holes} stays a
+result about perception. It can only reach the missions through the costmap
+change of Section~\ref{sec:discussion}.
+
+\begin{table}[t]
+\caption{The floor probe trained with openings (drops) against v10, both at
+196\,px through CoreML: IoU on the validation sets, and the share of the
+real floor found in the frames of Figure~\ref{fig:holes}.}
+\label{tab:holes}
+\centering
+\footnotesize
+% From runs/harness/s5f.jsonl and tools/report_holes.py.
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & v10 & drops \\
+\midrule
+v10 val & 0.946 & 0.944 \\
+drops val & 0.869 & 0.908 \\
+nyuv2-val & 0.515 & 0.546 \\
+real-val (floor 15) & 0.784 & 0.784 \\
+\midrule
+real floor found, 0.5--2.5\,m & 82--95\% & 91--96\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+% From tools/report_holes.py --plot.
+\includegraphics[width=\columnwidth]{figures/holes.pdf}
+\caption{The share of an opening's pixels that each floor probe calls floor,
+with the robot 0.5 to 2.5\,m short of the opening and facing it. One
+rendered frame per distance; lower is better.}
+\label{fig:holes}
+\end{figure}
+
 \subsection{Real Photos}
 \label{sec:real}
 
-% Opening sentence, once the numbers exist: the test IoU of the picked
-% floor model on floor 14 against its nyuv2-val IoU, and the detector's
-% door, sign and obstacle AP.
+% Real photos: runs/harness/real-val.jsonl (floor 15) and
+% runs/harness/real-test.jsonl (floor 14, scored once by
+% scripts/real_test.sh at commit 06a7277).
+% TODO(P5a): floor 2's column, and the mean, once it is scored.
+On floor 14 the robot's floor model, DINOv2-S at 196\,px through CoreML,
+reached an IoU of 0.813 (Table~\ref{tab:real}). Its detector, YOLO26n,
+reached 0.078 mAP at IoU 0.5, and found no door at all.
 
 I photographed two floors of a university building with a Pixel 8a, 60
 photos on each, at $4624\times3472$ with the main lens. The photos cover
@@ -1096,8 +1201,8 @@ floor 14. I kept those photos, since they come from the same lens at the same
 size and every model is judged on the same set.
 
 I labelled every photo myself. Floor masks came from SAM~2.1
-small~\cite{ravi2024sam2}, prompted with two to four clicks per photo and
-checked by eye. Doors, room signs, obstacles and people were boxed by hand,
+small~\cite{ravi2024sam2}, prompted with a few clicks per photo and checked
+by eye. Doors, room signs, obstacles and people were boxed by hand,
 around the visible part of each object as in the synthetic labels. Floor
 behind closed glass and on stairs counts as not floor. The masks are drawn at
 full size and scored at $640\times480$, where an error of a few pixels at the
@@ -1105,10 +1210,81 @@ boundary moves IoU by well under 0.01. Before any model saw floor 14, I froze
 the split. A manifest lists each photo with its SHA-256 hash, and the loader
 refuses a test photo that is missing, changed or not listed.
 
-% Table: floor IoU (val and test) for the classical baseline, SegFormer-B0
-% v10 and DINOv2-S v10 at 196; detection AP per class on test.
-% Text: the gap to nyuv2-val; where the floor model fails (glass, shiny
-% floor, stairs); doors and signs, which came from sim alone (E1).
+The floor models did better here than on NYUv2, where the same model scores
+0.515, and far worse than on sim, where it scores 0.946. A corridor shows
+more floor, and less of it hidden by furniture, than the kitchens and
+bedrooms of NYUv2. Every learned floor model scored a little higher on
+floor 14 than on floor 15. Floor 15 was shot in dim evening light, almost all of it in
+night mode, so the two floors differ in light as well as layout.
+
+SegFormer-B0 was the best floor model on both floors, with 0.860 on floor 14
+against 0.813 for DINOv2-S. On nyuv2-val the order is reversed
+(Table~\ref{tab:e2}). SegFormer led on floor 15 as well, so the test set
+confirms what validation already showed. I kept DINOv2-S on the robot
+anyway, for its speed. On the robot's $320\times240$ frames the whole stack
+with DINOv2-S runs in 53\,ms (Section~\ref{sec:e6}), while SegFormer alone
+takes 127\,ms (Table~\ref{tab:e2}), and the budget for all three models is
+50\,ms. Two
+smaller results agree with the earlier sections. The 196\,px input cost
+nothing on floor 14 (0.813, the same as the full $238\times322$ model), and
+the probe trained with openings scored 0.815, so learning drops did not cost
+real floor. The classical baseline fell from 0.266 to 0.167. Most of what it
+calls floor is floor (precision 0.84), but it finds only 17\% of the floor,
+since it stops growing at the first strong edge, and a real floor is likely
+to have many: tile joints, mats and reflections.
+
+Detection carried over far worse than floor. RF-DETR Nano reached 0.206 mAP
+and YOLO26n 0.078 (Table~\ref{tab:real-det}). Obstacles, doors and signs were
+learned from the simulator alone (Section~\ref{sec:e1}). Obstacles carried
+over in part, up to 0.39 AP. Doors and signs barely did: neither detector
+passed 0.11 AP on doors or 0.03 on signs. People are the one class with real
+training images, from COCO. RF-DETR found them at 0.30 AP, but floor 14 has
+only 4 people in it and floor 15 none, so that number rests on 4 boxes. The robot
+does not need the detector to find doors, since each mission takes its goal
+from the floor plan, but the numbers suggest that the sim's doors and
+signs look little like real ones.
+
+\begin{table}[t]
+\caption{Floor IoU on the real photos: floor 15 (validation) and floor 14
+(test, scored once). Latency is the harness's p50 on the M1 at two threads,
+on the floor 14 photos.}
+\label{tab:real}
+\centering
+\footnotesize
+% From runs/harness/real-val.jsonl and real-test.jsonl.
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Floor model & Floor 15 & Floor 14 & p50 ms \\
+\midrule
+Classical baseline & 0.266 & 0.167 & 5 \\
+SegFormer-B0, v10 & 0.794 & 0.860 & 125 \\
+DINOv2-S, v10 & 0.799 & 0.813 & 83 \\
+DINOv2-S, v10, 196\,px CoreML (robot) & 0.784 & 0.813 & 68 \\
+DINOv2-S, drops, 196\,px CoreML & 0.784 & 0.815 & 69 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Detection on the real photos: AP at IoU 0.5 per class on floor 14
+(test), and mAP on both floors. Floor 14 has 581 obstacles, 79 doors, 26
+signs and 4 people; floor 15 has no people.}
+\label{tab:real-det}
+\centering
+\footnotesize
+% From runs/harness/real-val.jsonl and real-test.jsonl.
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{AP, floor 14} & \multicolumn{2}{c}{mAP} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-7}
+Detector & Obst. & Person & Door & Sign & Fl.~15 & Fl.~14 \\
+\midrule
+YOLO26n (robot) & 0.215 & 0.092 & 0.000 & 0.005 & 0.088 & 0.078 \\
+RF-DETR Nano & 0.387 & 0.300 & 0.108 & 0.027 & 0.196 & 0.206 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Discussion}
 \label{sec:discussion}
@@ -1123,8 +1299,14 @@ real performance. Adding furniture to the generator raised SegFormer's real
 IoU from 0.367 to 0.482 while its sim IoU stayed at 0.99. Choosing models on
 real validation images, even a few hundred, was necessary.
 
-% Real photos: whether floor 14 confirms the NYUv2 ranking, and the size of
-% the gap between NYUv2 and the building's own floors.
+The building's own floors did not keep that ranking for the floor model.
+SegFormer-B0 beat the DINOv2 probe on both floors, with 0.860 against 0.813
+IoU on floor 14 (Table~\ref{tab:real}). The homes of NYUv2 turned out to be a
+poor stand-in for a university corridor, and the one reliable check on a
+floor model for this building was the building itself. Detection kept its
+order: the detector on a DINOv2 backbone beat YOLO26n on both floors. On the
+corridors the floor models scored about 0.8, between their NYUv2 scores
+near 0.5 and their sim scores near 0.95.
 
 Depth was the weak link in the closed loop. The depth student is accurate in
 shape, but its scale has to be fitted on each frame from the floor in view.
@@ -1133,8 +1315,27 @@ appeared 23\,cm farther away than it was. That case accounts for the worst
 floor in Table~\ref{tab:loop}, with 27 of the 40 collisions. The safety
 monitor does not use depth; it relies on the floor mask.
 
-% S3: whether the monitor removed those collisions, and at what cost in
-% stops and mission time; F2, which faults it caught.
+The safety monitor traded time for contact. Over three runs it cut the bumps
+by more than half, from 5.57 to 2.32 per mission, but the robot took longer
+(a median of 21\,s against 12\,s) and reached no more rooms. It did best when
+perception failed in a way it could see. A blackout or a 0.8\,s delay leaves
+it without a fresh mask, and it stopped the robot every time. A wrong depth
+scale leaves the floor mask as it was, and the monitor still removed most of
+the bumps, since an obstacle that depth puts in the wrong place still shows
+as not floor. Dropped frames were the exception: with half the masks
+arriving on time, it rarely stopped at all.
+
+The openings showed the limit of a monitor that can only refuse. It stopped
+every fall, 7 missions against none, but the robot reached no more rooms.
+Nav2 never learned about the opening and kept planning across it, so the
+robot was stopped at the edge until Nav2 gave up or the mission timed out. The fix belongs in
+the costmap: the cells that the monitor sees as not floor could be marked as
+obstacles, so that Nav2 plans around them. Training the floor model with
+openings works on the same problem from the perception side. At 0.5\,m it
+called 17\% of an opening floor, where v10 called 91\%.
+It did not change the missions. Without the monitor the mask steers nothing,
+so falls could not drop, and with it the new probe's extra stops and bumps
+were within the noise of a single run.
 
 I met the edge budget almost entirely without retraining. Moving the models
 from the CPU to CoreML, shrinking the floor model's input and running the
@@ -1144,8 +1345,14 @@ budget of 50. Only the input size touched accuracy, by 0.0007 IoU.
 The work has limits that the numbers above do not show. The robot used the
 simulator's true pose, so I never tested localization errors. The closed loop
 ran only in simulation, on 20 missions per condition, so its rates carry wide
-intervals. The real photos test perception in one building and do not test
-driving. All labels came from one person, with SAM's help.
+intervals. Every closed-loop run with the monitor assumed a latency of
+60\,ms, E6.6's p95, because E6.4 measured 118\,ms under load only
+afterwards. At 0.5\,m/s the difference is 2.9\,cm of checked path, inside
+the 0.1\,m margin. The hole shares come from one rendered frame per
+distance. The real photos test perception in one building, at 60 photos per
+floor, and do not test driving. Floor 14 has only 4 people in it, so the
+person AP there rests on 4 boxes. All labels came from one person, with
+SAM's help.
 
 \section{Conclusion}
 % Three or four sentences.

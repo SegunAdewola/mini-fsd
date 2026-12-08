@@ -1,29 +1,24 @@
 % The running system: ROS nodes and the messages between them (Section III).
-% Shaded: the learned models. Node and topic names match ros2_ws/src.
+% Colours by role (figures/style.tex). Node and topic names match ros2_ws/src.
 \begin{tikzpicture}[
     font=\footnotesize,
     >={Stealth[length=4pt]},
-    box/.style={draw=black!70, rounded corners=1pt, align=center,
-      minimum height=7mm, inner sep=2pt},
-    learned/.style={box, fill=blue!12},
-    lbl/.style={font=\scriptsize, inner sep=1pt},
-    flow/.style={->, black!80},
   ]
   % Middle row: camera to commands.
-  \node[box, minimum width=20mm] (sim) at (1.0, 0)
+  \node[sim, minimum width=20mm] (sim) at (1.0, 0)
     {\textbf{MuJoCo sim}\\camera $320\times240$};
   \node[learned, minimum width=23mm] (perc) at (4.2, 0)
     {\textbf{Perception}\\floor, depth, boxes};
-  \node[box, minimum width=23mm, minimum height=24mm] (nav) at (7.4, 0.75)
+  \node[plan, minimum width=23mm, minimum height=24mm] (nav) at (7.4, 0.75)
     {\textbf{Nav2}\\[2pt]global costmap\\local costmap\\Smac 2D planner\\
      MPPI controller};
   % Top row: what each run starts from.
-  \node[box, minimum width=20mm] (plan) at (1.0, 1.5)
+  \node[plan, minimum width=20mm] (plan) at (1.0, 1.5)
     {\textbf{Floor plan}\\from a seed};
-  \node[box, minimum width=23mm] (mission) at (4.2, 1.5)
+  \node[plan, minimum width=23mm] (mission) at (4.2, 1.5)
     {\textbf{Mission}\\``go to room 105''};
   % Bottom row: the monitor between Nav2 and the robot.
-  \node[box, minimum width=23mm] (mon) at (4.2, -1.4)
+  \node[safety, minimum width=23mm] (mon) at (4.2, -1.4)
     {\textbf{Safety monitor}};
 
   \draw[flow] (plan) -- node[lbl, right] {world} (sim);
