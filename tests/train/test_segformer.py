@@ -8,9 +8,11 @@ seconds and never download weights. They need torch:
 
 from __future__ import annotations  # names below exist only with torch
 
+import dataclasses
 import importlib.util
 import json
 import pathlib
+from typing import Any
 
 import cv2
 import numpy as np
@@ -31,7 +33,7 @@ pytestmark = pytest.mark.skipif(
 if HAS_TORCH:
     import torch
 
-    from minifsd.train import segformer
+    from minifsd.train import floor, segformer
 
 N_FRAMES = 20
 
@@ -86,7 +88,7 @@ def _config(tmp_path: pathlib.Path, epochs: int) -> segformer.Config:
     )
 
 
-def _log(run_dir: pathlib.Path) -> list[dict[str, float]]:
+def _log(run_dir: pathlib.Path) -> list[dict[str, Any]]:
     lines = (run_dir / segformer.LOG).read_text().splitlines()
     return [json.loads(line) for line in lines]
 
@@ -155,3 +157,62 @@ def test_limit_trains_on_the_first_n_frames(tmp_path: pathlib.Path) -> None:
     config = _config(tmp_path, epochs=1)
     data = segformer.FloorDataset(config.train, augment=False, limit=5)
     assert len(data) == 5
+
+
+# S5f: the loop takes several train and val folders, so a model can train on
+# v10 and the drops pack together.
+def _two_folders(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    return _split(tmp_path / "a", 10), _split(tmp_path / "b", 11)
+
+
+def test_the_dataset_joins_several_folders_in_order(
+    tmp_path: pathlib.Path,
+) -> None:
+    a, b = _two_folders(tmp_path)
+    data = segformer.FloorDataset([a, b], augment=False)
+    assert len(data) == 2 * N_FRAMES
+    assert data.pairs[0][0].parent == a and data.pairs[-1][0].parent == b
+
+
+def test_limit_counts_across_the_folders(tmp_path: pathlib.Path) -> None:
+    a, b = _two_folders(tmp_path)
+    data = segformer.FloorDataset([a, b], augment=False, limit=N_FRAMES + 5)
+    assert len(data) == N_FRAMES + 5
+
+
+def test_several_val_folders_pool_for_the_best_and_are_logged_each(
+    tmp_path: pathlib.Path,
+) -> None:
+    config = _config(tmp_path, epochs=1)
+    val = tmp_path / "v9" / "val"  # _config's
+    other = _split(tmp_path / "v9" / "val-drops", 2)
+    config = dataclasses.replace(config, val=(val, other))
+    segformer.train(config)
+    (row,) = _log(config.run_dir)
+    each = row["val_iou_by_folder"]
+    assert set(each) == {str(val), str(other)}
+    # The pooled IoU is total intersection over total union, so it lies
+    # between the folders' own.
+    assert min(each.values()) - 1e-9 <= row["val_iou"]
+    assert row["val_iou"] <= max(each.values()) + 1e-9
+
+
+def test_the_command_line_takes_several_folders(tmp_path: pathlib.Path) -> None:
+    @dataclasses.dataclass(frozen=True)
+    class Tiny(segformer.Config):
+        pretrained: str | None = None
+        workers: int = 0
+        device: str | None = "cpu"
+
+    a, b = _two_folders(tmp_path)
+    val = _split(tmp_path / "val", 12)
+    run = tmp_path / "run"
+    argv = ["--train", str(a), str(b), "--val", str(val), "--run-dir", str(run)]
+    floor.main(
+        [*argv, "--epochs", "1", "--batch-size", "8"],
+        Tiny,
+        segformer.RECIPE,
+        "",
+    )
+    (row,) = _log(run)
+    assert set(row["val_iou_by_folder"]) == {str(val)}

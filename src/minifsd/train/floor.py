@@ -13,6 +13,10 @@ writes, inside run_dir:
   recipe; the harness loads it.
 - log.jsonl: one line per epoch: loss, val IoU, seconds, device.
 
+Train and val may each be several folders (S5f: v10 and the drops pack).
+Train joins them. Val pools them for the best model, total intersection
+over total union, and logs each folder's IoU too.
+
 The loss is cross-entropy on the logits scaled up to the label's size
 (bilinear), the same as SegFormer's own loss in transformers. The learning
 rate falls linearly to 0 (poly, power 1). Mixed precision on a GPU. The only
@@ -53,8 +57,8 @@ LABEL_WIDTH = 320
 class Config:
     """One training run; each model's module sets its own defaults."""
 
-    train: pathlib.Path
-    val: pathlib.Path
+    train: pathlib.Path | Sequence[pathlib.Path]
+    val: pathlib.Path | Sequence[pathlib.Path]
     run_dir: pathlib.Path
     pretrained: str | None = None  # None: a tiny random model (tests)
     epochs: int = 20
@@ -69,6 +73,11 @@ class Config:
 
 
 Preprocess = Callable[[np.ndarray], np.ndarray]
+
+
+def folders(spec: pathlib.Path | Sequence[pathlib.Path]) -> list[pathlib.Path]:
+    """One folder or several, as a list."""
+    return [spec] if isinstance(spec, pathlib.Path) else list(spec)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -90,24 +99,25 @@ def _read(path: pathlib.Path, flags: int) -> np.ndarray:
 
 
 class FloorDataset(torch_data.Dataset[tuple[torch.Tensor, torch.Tensor]]):
-    """A v9 split as (image, label) tensors for the model."""
+    """One or more v9 splits as (image, label) tensors for the model."""
 
     def __init__(
         self,
-        folder: pathlib.Path,
+        folder: pathlib.Path | Sequence[pathlib.Path],
         augment: bool,
         limit: int | None = None,
         preprocess: Preprocess = floor_segformer.preprocess,
     ) -> None:
-        """Lists the split's frames.
+        """Lists the splits' frames, folder after folder.
 
         Args:
-            folder: A v9 split folder.
+            folder: A v9 split folder, or several.
             augment: Flip half the frames left to right.
-            limit: Keep only the first N frames.
+            limit: Keep only the first N frames, counted across folders.
             preprocess: The model's image to input function.
         """
-        self.pairs = adapters.floor_pairs(folder)[:limit]
+        pairs = [p for f in folders(folder) for p in adapters.floor_pairs(f)]
+        self.pairs = pairs[:limit]
         self.augment = augment
         self.preprocess = preprocess
 
@@ -172,13 +182,13 @@ def loss_of(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
     return functional.cross_entropy(big, labels)
 
 
-def evaluate_iou(
+def _intersection_union(
     model: nn.Module,
     recipe: Recipe,
     loader: torch_data.DataLoader[tuple[torch.Tensor, torch.Tensor]],
     device: str,
-) -> float:
-    """Floor IoU over a whole split: total intersection over total union."""
+) -> tuple[int, int]:
+    """Floor pixels predicted and true, summed over a split: (both, either)."""
     model.eval()
     inter = union = 0
     with torch.inference_mode():
@@ -190,7 +200,7 @@ def evaluate_iou(
                 i, u = metrics.intersection_union(pred, truth.astype(bool))
                 inter, union = inter + i, union + u
     model.train()
-    return inter / union if union else 1.0
+    return inter, union
 
 
 def train(config: Config, recipe: Recipe) -> None:
@@ -203,13 +213,15 @@ def train(config: Config, recipe: Recipe) -> None:
     train_set = FloorDataset(
         config.train, True, config.limit, recipe.preprocess
     )
-    val_set = FloorDataset(config.val, False, None, recipe.preprocess)
-    val_loader = torch_data.DataLoader(
-        val_set,
-        batch_size=config.batch_size,
-        num_workers=config.workers,
-        pin_memory=cuda,
-    )
+    val_loaders = {
+        str(folder): torch_data.DataLoader(
+            FloorDataset(folder, False, None, recipe.preprocess),
+            batch_size=config.batch_size,
+            num_workers=config.workers,
+            pin_memory=cuda,
+        )
+        for folder in folders(config.val)
+    }
     steps_per_epoch = -(-len(train_set) // config.batch_size)
     total_steps = config.epochs * steps_per_epoch
 
@@ -268,7 +280,13 @@ def train(config: Config, recipe: Recipe) -> None:
                     flush=True,
                 )
 
-        val_iou = evaluate_iou(model, recipe, val_loader, device)
+        counts = {
+            name: _intersection_union(model, recipe, loader, device)
+            for name, loader in val_loaders.items()
+        }
+        inter = sum(i for i, _ in counts.values())
+        union = sum(u for _, u in counts.values())
+        val_iou = inter / union if union else 1.0
         if val_iou > best_iou:
             best_iou = val_iou
             _save_best(model, recipe, config.run_dir)
@@ -276,6 +294,9 @@ def train(config: Config, recipe: Recipe) -> None:
             "epoch": epoch,
             "train_loss": loss_sum / seen,
             "val_iou": val_iou,
+            "val_iou_by_folder": {
+                name: i / u if u else 1.0 for name, (i, u) in counts.items()
+            },
             "best_iou": best_iou,
             "seconds": round(time.monotonic() - began, 1),
             "device": device_name(device),
@@ -317,8 +338,8 @@ def main(
         train=pathlib.Path(), val=pathlib.Path(), run_dir=pathlib.Path()
     )
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--train", required=True, type=pathlib.Path)
-    parser.add_argument("--val", required=True, type=pathlib.Path)
+    parser.add_argument("--train", required=True, type=pathlib.Path, nargs="+")
+    parser.add_argument("--val", required=True, type=pathlib.Path, nargs="+")
     parser.add_argument("--run-dir", required=True, type=pathlib.Path)
     parser.add_argument("--epochs", type=int, default=defaults.epochs)
     parser.add_argument("--batch-size", type=int, default=defaults.batch_size)
