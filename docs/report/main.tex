@@ -35,9 +35,25 @@ adewola.ol@northeastern.edu}}
 \maketitle
 
 \begin{abstract}
-% 150-200 words, written last: problem, approach (sim data engine + model
-% comparison under an edge budget), the headline numbers (E2c floor IoU on
-% real rooms, detection mAP, latency), and the main lesson.
+% TODO(P5a): once floor 2 is scored, the floor IoU and mAP below become the
+% mean over floors 14 and 2, and "a real test floor" becomes "two real
+% test floors".
+I built a simulated indoor robot that navigates with one colour camera, and
+measured how well perception trained on synthetic images works on real
+photos within 50\,ms per frame on an M1 laptop. A data engine renders
+randomized office floors in MuJoCo with exact floor masks, depth and boxes. I
+compared floor, detection and depth models on held-out real images, ran the
+chosen ones on the robot under ROS~2 and Nav2, and added a safety monitor
+that stops the robot unless its stopping path was last seen as floor. On a
+real test floor, scored once, the robot's floor model, a linear probe on
+frozen DINOv2 features, reached 0.813 IoU. Its
+detector reached only 0.078 mAP, and the doors and room signs it learned from
+the simulator barely carried over. Moving the models to CoreML and running
+them in parallel took the stack from 290 to 53\,ms per frame without
+retraining. In closed loop the monitor cut bumps from 5.57 to 2.32 per
+mission and stopped every fall into a floor opening, but it did not help the
+robot reach more rooms. Scores on synthetic images said little about real
+ones, and only real validation images could choose the models.
 \end{abstract}
 
 \section{Introduction}
@@ -1350,12 +1366,26 @@ intervals. Every closed-loop run with the monitor assumed a latency of
 afterwards. At 0.5\,m/s the difference is 2.9\,cm of checked path, inside
 the 0.1\,m margin. The hole shares come from one rendered frame per
 distance. The real photos test perception in one building, at 60 photos per
-floor, and do not test driving. Floor 14 has only 4 people in it, so the
+floor, and do not test driving. They include a staircase, the real form of a
+drop, but I did not measure how much of it the floor model calls floor: the
+labels mark stairs as not floor without marking them apart from walls and
+furniture. Floor 14 has only 4 people in it, so the
 person AP there rests on 4 boxes. All labels came from one person, with
 SAM's help.
 
 \section{Conclusion}
-% Three or four sentences.
+
+% TODO(P5a): the floor IoU becomes the mean over floors 14 and 2.
+With models trained mostly on renders, a single camera found the floor of a
+real corridor well: the robot's floor model reached 0.813 IoU on the test
+floor, above its 0.784 on validation, and the whole stack ran in 53\,ms per
+frame on an idle laptop, just over its 50\,ms budget. Recognizing objects
+carried over far less, and doors and signs from the simulator hardly at all.
+The safety monitor made the robot bump less and kept it out of floor
+openings, at the cost of time and with no more rooms reached, because the
+planner never learned what the monitor saw. The next steps are to feed the
+monitor's refusals into Nav2's costmap, to train doors and signs on real
+images, and to run the stack with real localization on a real robot.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
