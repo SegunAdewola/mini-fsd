@@ -49,6 +49,7 @@ from std_msgs.msg import String, UInt32
 
 from minifsd.eval import closed_loop
 from minifsd.faults import injector
+from minifsd.perception import picks
 from minifsd.world import floor_plan
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -204,6 +205,7 @@ def run_launch(
     fault: injector.Fault | None = None,
     drops: int = 0,
     part: int = 0,
+    variant: str = "picked",
 ) -> list[int]:
     """One nav.launch.py run: start, wait for Nav2, missions, stop.
 
@@ -219,11 +221,17 @@ def run_launch(
         f"perception:={condition} "
         f"monitor:={str(monitor).lower()} rviz:=false"
     ) + (fault_args(fault) if fault.kind != "none" else "")
+    # Named only when it isn't the default, so earlier runs' commands and
+    # log names stay as they were.
+    if variant != "picked":
+        launch += f" variant:={variant}"
     tag = f"{condition}{'-monitor' if monitor else ''}-{seed}"
     if fault.kind != "none":
         tag += "-" + label.replace(" ", "").replace("%", "pc")
     if drops:
         tag += f"-drops{drops}"
+    if variant != "picked":  # else S5f's rerun would overwrite S5c's logs
+        tag += f"-{variant}"
     if part:  # a restart after a fall keeps the earlier log
         tag += f"-part{part}"
     log = (out.parent / f"launch-{tag}.log").open("w")
@@ -289,6 +297,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--drops", type=int, default=0, help="floor openings (S4b)"
     )
+    parser.add_argument(
+        "--variant",
+        default="picked",
+        choices=tuple(picks.VARIANTS),
+        help="the models perception model runs (S5f: picked-drops)",
+    )
     args = parser.parse_args(argv)
     fault = injector.Fault(
         kind=args.fault,
@@ -314,6 +328,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     print(
                         f"{condition}, monitor {setting}, "
                         f"fault {fault_label(fault)}, drops {args.drops}, "
+                        f"variant {args.variant}, "
                         f"seed {seed}, rooms {rooms}",
                         flush=True,
                     )
@@ -328,6 +343,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                             fault,
                             args.drops,
                             part,
+                            args.variant,
                         )
                         part += 1
     finally:

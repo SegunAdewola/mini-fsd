@@ -60,3 +60,13 @@ def test_the_order_can_be_overridden_and_nothing_else_changes() -> None:
     )
     with pytest.raises(ValueError, match="variant must be one of"):
         picks.variant("fastest")
+
+
+def test_the_drops_variant_differs_from_picked_only_in_its_floor() -> None:
+    # S5f's ablation: only the floor model changes, so S5c's rerun with it
+    # compares like with like.
+    picked, drops = picks.VARIANTS["picked"], picks.VARIANTS["picked-drops"]
+    assert drops.floor_file == picks.FLOOR_DROPS_196
+    assert drops.floor_file != picked.floor_file
+    assert (drops.coreml, drops.parallel) == (picked.coreml, picked.parallel)
+    assert picks.files("picked-drops")[1:] == picks.files("picked")[1:]

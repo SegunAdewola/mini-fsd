@@ -147,6 +147,7 @@ def generate_launch_description() -> launch.LaunchDescription:
     drops = launch.substitutions.LaunchConfiguration("drops")
     rviz = launch.substitutions.LaunchConfiguration("rviz")
     perception = launch.substitutions.LaunchConfiguration("perception")
+    variant = launch.substitutions.LaunchConfiguration("variant")
     fault = {
         name: launch.substitutions.LaunchConfiguration(name)
         for name, _ in FAULT_ARGS
@@ -197,6 +198,11 @@ def generate_launch_description() -> launch.LaunchDescription:
             launch.actions.DeclareLaunchArgument(
                 "perception", default_value="truth"
             ),
+            # Which models perception:=model runs (minifsd.perception.picks);
+            # picked-drops is S5f's floor model trained with openings.
+            launch.actions.DeclareLaunchArgument(
+                "variant", default_value="picked"
+            ),
             # S2: the safety monitor between Nav2 and the sim.
             launch.actions.DeclareLaunchArgument(
                 "monitor", default_value="false"
@@ -226,6 +232,7 @@ def generate_launch_description() -> launch.LaunchDescription:
                     {
                         "source": perception,
                         "models_dir": str(MODELS),
+                        "variant": variant,
                         "fault": fault["fault"],
                         "fault_start": as_float(fault["fault_start"]),
                         "fault_delay": as_float(fault["fault_delay"]),

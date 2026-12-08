@@ -228,3 +228,15 @@ def test_the_monitor_is_off_by_default() -> None:
     }
     (default,) = args["monitor"]
     assert default.perform(launch.LaunchContext()) == "false"
+
+
+def test_nav_launch_runs_the_picked_models_unless_asked() -> None:
+    # S5f: variant:=picked-drops swaps in the floor model trained on drops;
+    # every run before it used the picked models.
+    args = {
+        e.name: e.default_value
+        for e in _description().entities
+        if isinstance(e, launch.actions.DeclareLaunchArgument)
+    }
+    (default,) = args["variant"]
+    assert default.perform(launch.LaunchContext()) == "picked"

@@ -1,11 +1,14 @@
 """The models the robot runs, and how (E6.6).
 
-Two variants of the same three models (floor, depth, boxes):
+Variants of the same three models (floor, depth, boxes):
 
-    picked  E6's picks at 2 threads (E6.3, E6.5): CoreML for all three, the
-            floor model at a 196 px short side, run at the same time.
-    fp32    M4.8's closed loop: FP32 on the CPU, the floor model at full
-            size, one after another.
+    picked        E6's picks at 2 threads (E6.3, E6.5): CoreML for all
+                  three, the floor model at a 196 px short side, run at the
+                  same time.
+    picked-drops  picked, with the floor model retrained with openings
+                  (S5f). An ablation for S5c only; picked stays the pick.
+    fp32          M4.8's closed loop: FP32 on the CPU, the floor model at
+                  full size, one after another.
 
 perception_node and minifsd.eval.stack both build their Pipeline here, so the
 robot and the timings run the same thing.
@@ -20,6 +23,7 @@ from minifsd.perception import detect_onnx, onnx_models, pipeline
 # Files under the models folder: the T5 picks, exported in M4.4 and E6.5.
 FLOOR_MODEL = "floor-dinov2-s-v10.onnx"
 FLOOR_196 = "floor-dinov2-s-v10@196.onnx"
+FLOOR_DROPS_196 = "floor-dinov2-s-v10-drops@196.onnx"  # S5f
 DEPTH_MODEL = "depth-student.onnx"
 DETECT_MODEL = "detect-yolo26n/best.onnx"
 # CoreML's compiled models, so a second start takes about 20 s, not about 3
@@ -41,6 +45,7 @@ class Variant:
 
 VARIANTS = {
     "picked": Variant(FLOOR_196, coreml=True, parallel=True),
+    "picked-drops": Variant(FLOOR_DROPS_196, coreml=True, parallel=True),
     "fp32": Variant(FLOOR_MODEL, coreml=False, parallel=False),
 }
 
