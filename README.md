@@ -134,6 +134,8 @@ terminal.
 - **`pixi install` stops while fetching package metadata.** Run it again; it
   resumes. On a slow connection, `pixi install --frozen` skips the metadata
   check and installs exactly what `pixi.lock` lists.
+- **`pixi install` warns that it skipped post-link scripts.** Ignore it. pixi
+  does not run package install scripts by default, and nothing here needs them.
 - **A mission fails straight away.** The camera models were still loading. Wait
   for `running the picked models`, then send it again.
 - **The robot turns on the spot near a box.** The safety monitor is refusing
