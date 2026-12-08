@@ -97,6 +97,17 @@ def box_points(
     return np.concatenate(columns).astype(np.float32)
 
 
+def confident(
+    boxes: Sequence[detection.Detection],
+) -> list[detection.Detection]:
+    """The boxes scored at least MIN_SCORE, in order: the ones worth drawing.
+
+    The costmap counts only these, so an overlay that draws the rest shows
+    obstacles the robot is ignoring.
+    """
+    return [b for b in boxes if b.score >= MIN_SCORE]
+
+
 class Pipeline:
     """The three models and the geometry that joins them."""
 

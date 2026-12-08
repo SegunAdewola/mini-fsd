@@ -48,7 +48,7 @@ from std_msgs.msg import Header
 from minifsd.demo import overlay
 from minifsd.faults import injector
 from minifsd.geometry import frames
-from minifsd.perception import obstacles, picks
+from minifsd.perception import obstacles, picks, pipeline
 
 SOURCES = ("truth", "model")
 DELAY_TICK = 0.01  # seconds between checks for delayed frames
@@ -248,7 +248,7 @@ class PerceptionNode(rclpy.node.Node):
             )
         )
         drawn = overlay.draw_boxes(
-            overlay.draw_floor(rgb, seen.floor), seen.boxes
+            overlay.draw_floor(rgb, seen.floor), pipeline.confident(seen.boxes)
         )
         self._overlay.publish(
             Image(

@@ -9,6 +9,8 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from minifsd.eval import depth_align, detection
 from minifsd.geometry import frames
@@ -229,3 +231,17 @@ def test_a_model_that_raises_still_raises_out_of_the_pipeline(
     )
     with pytest.raises(RuntimeError, match="the detector broke"):
         see(RGB, K, *make_pose(H, 0.1))
+
+
+@given(st.lists(st.floats(0.0, 1.0)))
+def test_confident_keeps_the_boxes_at_or_above_min_score_in_order(
+    scores: list[float],
+) -> None:
+    boxes = [_box("obstacle", 200.0, s) for s in scores]
+    kept = pipeline.confident(boxes)
+    assert kept == [b for b in boxes if b.score >= pipeline.MIN_SCORE]
+
+
+def test_confident_keeps_a_box_scored_exactly_min_score() -> None:
+    box = _box("door", 200.0, pipeline.MIN_SCORE)
+    assert pipeline.confident([box]) == [box]

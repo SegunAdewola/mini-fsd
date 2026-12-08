@@ -33,8 +33,6 @@ from minifsd.perception import picks, pipeline
 WORKING_SIZE = 640  # long side, in pixels, that the models see
 EXTENSIONS = (".png", ".jpg", ".jpeg")
 MODELS = pathlib.Path("data/models")
-# Boxes drawn: as confident as the costmap needs (pipeline.MIN_SCORE).
-MIN_SCORE = pipeline.MIN_SCORE
 # Disparity is mapped between these percentiles of each photo, so one very
 # near or very far patch doesn't wash out the rest.
 DEPTH_PERCENTILES = (2.0, 98.0)
@@ -123,8 +121,7 @@ def process(rgb: np.ndarray, models: Models) -> Result:
     ).astype(bool)
     boxes = [
         dataclasses.replace(b, x=b.x * sx, y=b.y * sy, w=b.w * sx, h=b.h * sy)
-        for b in models.detect(small)
-        if b.score >= MIN_SCORE
+        for b in pipeline.confident(models.detect(small))
     ]
     depth = cv2.resize(
         _colour_depth(models.depth(small)),
