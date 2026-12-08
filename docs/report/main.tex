@@ -338,19 +338,37 @@ once, for final numbers. To choose between models I hold out 200 images from
 its training split, picked with a fixed seed. A separate set of 100 images
 from the same split fits the depth scale.
 
-Floor segmentation is scored by intersection over union. I sum the
-intersections and the unions over the whole dataset before dividing, and a
-large floor therefore weighs more than a small one. Pixels that NYUv2
+Floor segmentation is scored by intersection over union. With $P_i$ the
+pixels a model calls floor in image $i$ and $G_i$ the labelled floor, I sum
+over the whole dataset before dividing,
+\begin{equation}
+\mathrm{IoU} = \frac{\sum_i |P_i \cap G_i|}{\sum_i |P_i \cup G_i|},
+\label{eq:iou}
+\end{equation}
+and a large floor therefore weighs more than a small one. Pixels that NYUv2
 leaves unlabelled are ignored. Detection uses mean average precision at IoU
 0.5, computed the PASCAL VOC way with all-point
 interpolation~\cite{everingham2010pascal}; COCO's crowd regions count as
-neither hits nor misses. Depth models predict disparity up to an
-unknown scale and shift. I fit the two by least squares in two ways. The
+neither hits nor misses. Depth models predict disparity $p$ up to an
+unknown scale $s$ and shift $t$, so depth in metres is
+\begin{equation}
+\hat{z} = \frac{1}{s\,p + t},
+\label{eq:fit}
+\end{equation}
+with $s$ and $t$ found by least squares between $s\,p + t$ and $1/z$ on the
+pixels with ground truth $z$. I fit them in two ways. The
 per-image fit uses each image's own ground truth. No robot has that while
 driving, and this fit is an upper bound. The global fit is computed once on
 the 100 fit images and applied unchanged to every test image, as a robot could
-do. I
-report AbsRel and $\delta_1$ for both.
+do. Over the $N$ valid pixels of an image, I report for both
+\begin{equation}
+\mathrm{AbsRel} = \frac{1}{N} \sum_j \frac{|\hat{z}_j - z_j|}{z_j},
+\quad
+\delta_1 = \frac{1}{N} \left|\left\{ j : \max\!\left(\frac{\hat{z}_j}{z_j},
+\frac{z_j}{\hat{z}_j}\right) < 1.25 \right\}\right|,
+\label{eq:depth}
+\end{equation}
+each averaged over images. Lower AbsRel is better, and higher $\delta_1$.
 
 \begin{table}[t]
 \caption{Evaluation sets}
@@ -911,13 +929,21 @@ depth did not.
 The camera cannot see the stopping path (Figure~\ref{fig:monitor}). It sits
 0.5\,m up, level, with a
 50$^\circ$ vertical field of view, so its lowest ray meets the floor 1.07\,m
-ahead, while at top speed the robot stops within about 0.4\,m. The monitor
-therefore keeps a memory, a grid of 5\,cm cells in the odometry frame out to
+ahead of the robot's centre. The path that must be clear is far shorter. At
+forward speed $v$ its length beyond the robot's front is
+\begin{equation}
+d = v\,t_\mathrm{lat} + \frac{v^2}{2a} + m,
+\label{eq:stop}
+\end{equation}
+the distance covered while perception's frame is $t_\mathrm{lat} = 0.118$\,s
+old, then braking at $a = 3$\,m/s$^2$, then a margin $m = 0.1$\,m. At the top
+speed of 0.5\,m/s that is 0.06 + 0.04 + 0.1 = 0.20\,m, and with the robot's
+0.2\,m radius the path ends 0.40\,m from its centre, all of it below the
+camera's view. The monitor therefore keeps a memory, a grid of 5\,cm cells in the odometry frame out to
 2.5\,m, in which each cell holds its last sighting: floor, not floor, or
 unseen. Each mask is projected onto the floor and filed at the robot's pose
 when the frame was taken, and the newest sighting of a cell wins. The path
-checked is as wide as the robot. Its length is the distance covered during
-perception's latency, plus the braking distance at 3\,m/s$^2$, plus 0.1\,m. A
+checked is as wide as the robot and $d$ long (Eq.~\ref{eq:stop}). A
 mask older than 0.5\,s also stops the robot. Turning and reversing always
 pass. At start the cells within 1.2\,m count as floor, so that the robot can
 move at all. A stop counts once per blocked stretch, however long it lasts.
