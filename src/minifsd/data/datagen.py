@@ -162,24 +162,30 @@ def with_effects(
     return dataclasses.replace(frame, rgb=rgb, effects=effects)
 
 
-def seeds_for(split: str, n: int) -> list[int]:
+def seeds_for(split: str, n: int, first: int = 0) -> list[int]:
     """The floor-plan seeds of a split.
 
     Args:
         split: "train", "val" or "test".
-        n: How many plans, at most SPLIT_SIZE.
+        n: How many plans.
+        first: How many of the split's seeds to skip, so that a later pack
+            (S5e) uses none of the plans an earlier one did.
 
     Returns:
         n seeds, none shared with another split.
 
     Raises:
-        ValueError: For an unknown split or too many plans.
+        ValueError: For an unknown split, or if first + n is past
+            SPLIT_SIZE.
     """
     if split not in _SPLIT_START:
         raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
-    if not 0 <= n <= SPLIT_SIZE:
-        raise ValueError(f"n must be in [0, {SPLIT_SIZE}], got {n}")
-    start = _SPLIT_START[split]
+    if n < 0 or first < 0 or first + n > SPLIT_SIZE:
+        raise ValueError(
+            f"need 0 <= first and 0 <= n with first + n <= {SPLIT_SIZE}, "
+            f"got first {first}, n {n}"
+        )
+    start = _SPLIT_START[split] + first
     return list(range(start, start + n))
 
 
@@ -680,6 +686,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--split", choices=SPLITS, default="train")
     parser.add_argument("--plans", type=int, default=10)
+    parser.add_argument(
+        "--first-plan",
+        type=int,
+        default=0,
+        help="skip the split's first K seeds (a later pack, S5e)",
+    )
     parser.add_argument("--frames-per-plan", type=int, default=20)
     parser.add_argument(
         "--clutter", type=int, default=6, help="boxes per floor plan"
@@ -708,7 +720,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if (out / "meta.jsonl").exists():
         raise SystemExit(f"{out} already has frames; pick a new --out")
     total = 0
-    for seed in seeds_for(args.split, args.plans):
+    for seed in seeds_for(args.split, args.plans, args.first_plan):
         # Layout size varies with the seed too, from 2 to 6 rooms a side.
         rooms = int(np.random.default_rng([seed, 0]).integers(2, 7))
         plan = floor_plan.generate_floor_plan(seed, rooms_per_side=rooms)

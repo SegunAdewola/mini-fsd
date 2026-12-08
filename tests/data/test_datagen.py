@@ -716,3 +716,32 @@ def test_without_drops_frames_record_no_openings(
     datagen.main([*args, "--out", str(tmp_path)])
     lines = (tmp_path / "val" / "meta.jsonl").read_text().splitlines()
     assert all(json.loads(line)["openings"] == [] for line in lines)
+
+
+# S5e: a later pack starts past the plans an earlier one used.
+@given(
+    st.sampled_from(datagen.SPLITS),
+    st.integers(min_value=1, max_value=1_000),
+    st.integers(min_value=0, max_value=10_000),
+)
+def test_seeds_from_a_first_plan_stay_in_the_split_and_skip_the_first(
+    split: str, n: int, first: int
+) -> None:
+    seeds = datagen.seeds_for(split, n, first=first)
+    assert len(seeds) == n
+    # Still the split's own seeds, so still none shared with another split.
+    assert set(seeds) <= set(datagen.seeds_for(split, first + n))
+    assert not set(seeds) & set(datagen.seeds_for(split, first))
+
+
+def test_a_first_plan_past_the_split_is_refused() -> None:
+    with pytest.raises(ValueError):
+        datagen.seeds_for("val", 10, first=datagen.SPLIT_SIZE - 5)
+
+
+@pytest.mark.gl
+def test_first_plan_flag_starts_the_split_later(tmp_path: pathlib.Path) -> None:
+    args = ["--split", "val", "--plans", "1", "--frames-per-plan", "1"]
+    datagen.main([*args, "--first-plan", "1000", "--out", str(tmp_path)])
+    line = (tmp_path / "val" / "meta.jsonl").read_text().splitlines()[0]
+    assert json.loads(line)["plan_seed"] == datagen.seeds_for("val", 1001)[-1]
