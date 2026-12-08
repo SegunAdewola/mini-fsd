@@ -1233,11 +1233,12 @@ bedrooms of NYUv2. Every learned floor model scored a little higher on
 floor 14 than on floor 15. Floor 15 was shot in dim evening light, almost all of it in
 night mode, so the two floors differ in light as well as layout.
 
-SegFormer-B0 was the best floor model on both floors, with 0.860 on floor 14
-against 0.813 for DINOv2-S. On nyuv2-val the order is reversed
-(Table~\ref{tab:e2}). SegFormer led on floor 15 as well, so the test set
-confirms what validation already showed. I kept DINOv2-S on the robot
-anyway, for its speed. On the robot's $320\times240$ frames the whole stack
+SegFormer-B0 was the best floor model on floor 14, with 0.860 against 0.813
+for DINOv2-S. On nyuv2-val the order is reversed (Table~\ref{tab:e2}). On
+floor 15 the two were close: the full-size DINOv2-S scored 0.799 and SegFormer
+0.794, which beat only the robot's 196\,px version (0.784). So validation did
+not warn of the gap that the test floor showed. I kept DINOv2-S on the robot
+for its speed. On the robot's $320\times240$ frames the whole stack
 with DINOv2-S runs in 53\,ms (Section~\ref{sec:e6}), while SegFormer alone
 takes 127\,ms (Table~\ref{tab:e2}), and the budget for all three models is
 50\,ms. Two
@@ -1249,7 +1250,7 @@ calls floor is floor (precision 0.84), but it finds only 17\% of the floor,
 since it stops growing at the first strong edge, and a real floor is likely
 to have many: tile joints, mats and reflections.
 
-Detection carried over far worse than floor. RF-DETR Nano reached 0.206 mAP
+Detection carried over far worse than floor. On floor 14, RF-DETR Nano reached 0.206 mAP
 and YOLO26n 0.078 (Table~\ref{tab:real-det}). Obstacles, doors and signs were
 learned from the simulator alone (Section~\ref{sec:e1}). Obstacles carried
 over in part, up to 0.39 AP. Doors and signs barely did: neither detector
@@ -1316,8 +1317,9 @@ IoU from 0.367 to 0.482 while its sim IoU stayed at 0.99. Choosing models on
 real validation images, even a few hundred, was necessary.
 
 The building's own floors did not keep that ranking for the floor model.
-SegFormer-B0 beat the DINOv2 probe on both floors, with 0.860 against 0.813
-IoU on floor 14 (Table~\ref{tab:real}). The homes of NYUv2 turned out to be a
+SegFormer-B0 beat the DINOv2 probe on floor 14, with 0.860 against 0.813 IoU
+(Table~\ref{tab:real}), and on floor 15 it beat the robot's 196\,px version,
+if not the full-size one. The homes of NYUv2 turned out to be a
 poor stand-in for a university corridor, and the one reliable check on a
 floor model for this building was the building itself. Detection kept its
 order: the detector on a DINOv2 backbone beat YOLO26n on both floors. On the
@@ -1386,6 +1388,29 @@ openings, at the cost of time and with no more rooms reached, because the
 planner never learned what the monitor saw. The next steps are to feed the
 monitor's refusals into Nav2's costmap, to train doors and signs on real
 images, and to run the stack with real localization on a real robot.
+
+\section*{Team Contributions}
+
+This was an individual project. I designed the system, wrote or reviewed all
+of its code, took and labelled the real photos, trained the models on Colab and
+Explorer, ran the experiments and wrote this report.
+
+\section*{AI Tool Disclosure}
+
+% TODO(disclosure): Segun to check every sentence below against how the work
+% actually went, and edit before submitting.
+I used Claude Code, Anthropic's coding assistant, throughout the project as a
+pair programmer. For each step of the implementation plan it explained the
+concept and laid out design options; I picked between them, and the choices
+someone might question are recorded as decision records in the repository. It
+wrote the failing tests first. For core logic it then wrote a skeleton whose
+key parts I filled in; for configuration, launch files and plotting code it
+wrote the whole file, which I did not accept until I could explain every line.
+It also ran the tests, builds and experiment scripts on my laptop, searched for
+related papers, and drafted much of this report's text, which I checked
+against the result logs and edited. I made every commit myself. I can explain
+each part of the code and each design decision, and the numbers here come from
+logs that the repository's scripts reproduce.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
