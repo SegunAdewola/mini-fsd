@@ -1,10 +1,10 @@
-"""Drive only onto floor that has been seen (S1, ADR 0010).
+"""Drive only onto floor that has been seen (ADR 0010).
 
 The robot's camera is level, 0.5 m up, with a 50 degree vertical view, so it
 first sees the floor 1.07 m ahead. The robot stops within about 0.4 m, all of
-it out of view. So the monitor remembers the floor: a sparse grid of 5 cm
-cells in the odometry frame, each holding its last sighting, floor or not
-floor (a cell never seen holds nothing). Each frame, the floor mask's pixels
+it out of view, so the monitor keeps a memory of the floor: a sparse grid of
+5 cm cells in the odometry frame, each holding its last sighting, floor or
+not floor (a cell never seen holds nothing). Each frame, the floor mask's pixels
 are put on the floor (ground.floor_points) and moved into odom with the
 robot's pose. A cell any non-floor pixel lands in is not floor: an obstacle's
 pixels land on the floor behind its base, which the obstacle hides anyway.
@@ -41,8 +41,9 @@ SPAWN_CLEAR = 1.2
 DECEL = 3.0  # m/s^2, MPPI's ax_min (nav2.yaml)
 MARGIN = 0.1  # metres, on top of the stopping distance
 MAX_AGE = 0.5  # seconds before a frame counts as stale
-# Seconds from a frame to its mask, for the stopping distance: E6.4's p95
-# for the picked stack under load (sim, Nav2 and RViz running), S1b.
+# Seconds from a frame to its mask, for the stopping distance: the measured
+# p95 for the chosen perception stack under load (sim, Nav2 and RViz
+# running).
 LATENCY = 0.118
 STRIDE = 2  # every second pixel, each way: 19200 points a frame at 320 x 240
 ROBOT_RADIUS = mjcf.ROBOT_RADIUS
@@ -68,7 +69,7 @@ class PoseHistory:
     """The robot's recent poses, to file each mask where it was taken.
 
     A mask arrives a model run after its frame, by when the robot has moved
-    on; the node looks up the pose at the frame's stamp here (S2).
+    on; the node looks up the pose at the frame's stamp here.
     """
 
     def __init__(self, keep: float = 1.0) -> None:
@@ -262,7 +263,7 @@ class Decision:
 
 
 class Gate:
-    """limit() with a count of stops, for the node and S3's table.
+    """limit() with a count of stops, for the node and the closed-loop results.
 
     A stop is the start of a blocked stretch: forward motion refused after
     it was last allowed (or at the start). The stretch lasts until a forward

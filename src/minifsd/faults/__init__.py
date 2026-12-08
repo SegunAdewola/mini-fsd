@@ -1,1 +1,1 @@
-"""Perception faults injected on cue, ROS-free (F1)."""
+"""Perception faults injected on cue, ROS-free."""

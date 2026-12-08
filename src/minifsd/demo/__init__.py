@@ -1,1 +1,1 @@
-"""The Dec 15 demo: a folder of photos in, perception overlays out."""
+"""The demo: a folder of photos in, perception overlays out."""

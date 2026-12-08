@@ -1,18 +1,19 @@
-"""Perception faults, switched on at a set time in a mission (F1).
+"""Perception faults, switched on at a set time in a mission.
 
-F2 asks which faults the safety monitor (S1, ADR 0010) catches and which get
-through. Each fault stands for something that goes wrong on a real robot:
+The fault runs measure which faults the safety monitor (ADR 0010) catches
+and which get through. Each fault stands for something that goes wrong on
+a real robot:
 
     blackout     the lens is covered, or the camera returns black frames
     delay        frames reach perception late (a busy bus, a slow driver)
     drop         frames are lost at a set rate
-    depth_scale  depth comes out wrong by a factor (a bad scale fit, M4.2)
+    depth_scale  depth comes out wrong by a factor (a bad scale fit)
 
 A fault applies to frames taken at or after its start, so a mission runs
 cleanly first. perception_node passes each camera frame through
 Injector.arrive and processes what Injector.ready hands back; metric depth
 goes through Injector.depth. Frames keep their own stamps, so a delayed
-frame looks old downstream, which is what S1's staleness check reads.
+frame looks old downstream, which is what the monitor's staleness check reads.
 """
 
 import dataclasses

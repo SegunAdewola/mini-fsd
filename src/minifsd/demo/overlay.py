@@ -1,7 +1,7 @@
 """Draws perception outputs onto a photo for the demo.
 
 Each draw_* function takes an RGB image and one model output and returns a
-new image, leaving the input untouched. The perception node (M4.6) uses
+new image, leaving the input untouched. The perception node uses
 the same drawings for its RViz overlay.
 """
 

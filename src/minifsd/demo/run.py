@@ -1,4 +1,4 @@
-"""The demo script: a folder of photos in, overlays out (V8, M6.2).
+"""The demo script: a folder of photos in, overlays out.
 
     pixi run python -m minifsd.demo.run --input photos/ --output runs/demo/
 
