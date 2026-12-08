@@ -5,13 +5,13 @@
 #   default  ROS 2 plus everything below. What you use day to day.
 #   core     The minifsd package and its tests, without ROS (ADR 0003). CI
 #            tests here, so a ROS import in src/minifsd fails the build.
-#   cv       core plus torch and transformers, for models (V5, M3).
+#   cv       core plus torch and transformers, for models.
 #   lint     Only the lint/format tools. Small and quick to install, so the
 #            git hooks and the CI lint job don't need the ROS install.
 
 [workspace]
 name = "mini-fsd"
-description = "Camera-only indoor robot navigation (CS5330 final project)"
+description = "Camera-only indoor robot navigation in simulation"
 authors = ["Oluwasegun Adewola"]
 license = "Apache-2.0"
 channels = ["robostack-jazzy", "conda-forge"]
@@ -26,7 +26,7 @@ platforms = [{ name = "osx-arm64-14", platform = "osx-arm64", macos = "14.0" }]
 RMW_IMPLEMENTATION = "rmw_cyclonedds_cpp"
 ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
 # Cyclone on loopback only, so a Wi-Fi change can't cut nodes off mid-run
-# (see the file for why; M4.8).
+# (see the file for why).
 CYCLONEDDS_URI = "file://$PIXI_PROJECT_ROOT/ros2_ws/cyclonedds.xml"
 
 [dependencies]
@@ -40,7 +40,7 @@ ros-jazzy-teleop-twist-keyboard = "*"  # drive /cmd_vel from the keyboard
 ros-jazzy-foxglove-bridge = "*"        # optional web/desktop viewer
 ros-jazzy-rmw-cyclonedds-cpp = "*"     # DDS transport (see activation.env)
 
-# Models in the loop (M4) run as ONNX, so the ROS env needs only the runtime,
+# Models in the loop run as ONNX, so the ROS env needs only the runtime,
 # not torch. Same version and conda-forge build as the cv env, so a model
 # exported there behaves the same here.
 onnxruntime = "1.32.*"
@@ -63,9 +63,11 @@ build = { cmd = "colcon build", cwd = "ros2_ws" }
 # as the script's name ($0); the trailing name fills $0 and "$@" forwards the
 # rest to ros2 launch.
 sim = { cmd = "bash -c 'source ros2_ws/install/setup.bash && ros2 launch mini_fsd_bringup sim.launch.py \"$@\"' sim", depends-on = ["build"] }
-# Sim plus Nav2: send goals with RViz's "2D Goal Pose" tool (R8).
+# Sim plus Nav2: send goals with RViz's "2D Goal Pose" tool.
 nav = { cmd = "bash -c 'source ros2_ws/install/setup.bash && ros2 launch mini_fsd_bringup nav.launch.py \"$@\"' nav", depends-on = ["build"] }
 teleop = "ros2 run teleop_twist_keyboard teleop_twist_keyboard"
+# Sends the running robot to a room: `pixi run go 103`. Needs `pixi run nav`.
+go = "bash -c 'source ros2_ws/install/setup.bash && ros2 topic pub --once --max-wait-time-secs 5 /mission std_msgs/String \"{data: go to room $1}\"' go"
 # ROS node smoke tests. Local only: CI has no ROS env and no GPU.
 test-ros = { cmd = "colcon test --event-handlers console_direct+ && colcon test-result --verbose", cwd = "ros2_ws", depends-on = ["build"] }
 
@@ -73,10 +75,10 @@ test-ros = { cmd = "colcon test --event-handlers console_direct+ && colcon test-
 [feature.core.dependencies]
 python = "3.12.*"
 numpy = "*"
-h5py = "*"    # reads MATLAB v7.3 (HDF5) files: NYUv2 (V2)
+h5py = "*"    # reads MATLAB v7.3 (HDF5) files: NYUv2
 scipy = "*"   # reads older MATLAB files: the NYUv2 split
-py-opencv = "*"   # classical CV and calibration (V3, V4); ROS uses it too
-matplotlib-base = "3.11.*"   # report plots (T4); no GUI toolkit, files only
+py-opencv = "*"   # classical CV and calibration; ROS uses it too
+matplotlib-base = "3.11.*"   # report plots; no GUI toolkit, files only
 pytest = "*"
 hypothesis = "*"
 mypy = "*"
@@ -89,7 +91,7 @@ minifsd = { path = ".", editable = true }   # our package (ADR 0003)
 test = "pytest"
 typecheck = "mypy"
 
-# Torch for running and training models (V5, M3). Its own env, so the ROS
+# Torch for running and training models. Its own env, so the ROS
 # env stays small and torch can't clash with RoboStack's pins. All from
 # conda-forge, so numpy, OpenCV and torch share one OpenMP library (PyPI torch
 # bundles its own libomp, and two copies in one process can crash). Colab and
@@ -97,17 +99,17 @@ typecheck = "mypy"
 [feature.cv.dependencies]
 pytorch = "2.14.*"
 transformers = "*"   # Depth Anything V2 and other Hugging Face models
-# SAM 2.1's image processor in transformers needs it (the P3 labelling tool).
+# SAM 2.1's image processor in transformers needs it (the labelling tool).
 # conda-forge builds it against the pytorch above.
 torchvision = "0.29.*"   # the release that pairs with torch 2.14
-onnxruntime = "1.32.*"   # exported detectors (E1, ADR 0008), and E6 / the demo
+onnxruntime = "1.32.*"   # exported detectors (ADR 0008), the edge picks, the demo
 # torch.onnx's exporter needs both: onnx for the model format, onnxscript for
-# torch 2.x's default (dynamo) exporter. Export only (M4.4); nothing at run
+# torch 2.x's default (dynamo) exporter. Export only; nothing at run
 # time imports them.
 onnx = "1.23.*"
 onnxscript = "0.7.*"
 # Apple Accelerate (the M1's AMX matrix unit) instead of OpenBLAS: 2.2x faster
-# CPU torch on Depth Anything V2 Small (V5). Same torch build either way.
+# CPU torch on Depth Anything V2 Small. Same torch build either way.
 libblas = { version = "*", build = "*accelerate" }
 
 # Lint and format tools (ADR 0005).
@@ -118,7 +120,7 @@ ruff = "*"                # Python lint + format
 mdformat = "*"            # Markdown format (wrap at 80)
 mdformat-gfm = "*"        # GitHub tables, task lists, autolinks
 mdformat-tables = "*"
-mdformat-frontmatter = "*" # keep the YAML header in skill files intact
+mdformat-frontmatter = "*" # keep YAML front matter intact
 markdownlint-cli2 = "*"   # Markdown lint
 vale = "*"                # prose lint, Google developer docs style
 shellcheck = "*"          # shell lint
@@ -132,7 +134,7 @@ fmt = "ruff format . && ruff check --fix . && git ls-files -z '*.md' | xargs -0 
 lint-docs = "vale docs README.md"
 vale-sync = "vale sync"
 
-# The IEEE report (M6): tectonic builds LaTeX and fetches only the packages
+# The IEEE report: tectonic builds LaTeX and fetches only the packages
 # the report uses, on first build. Its own env, so nothing else grows.
 [feature.report.dependencies]
 tectonic = "0.17.*"
