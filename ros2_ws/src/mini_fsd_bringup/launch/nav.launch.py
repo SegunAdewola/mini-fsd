@@ -4,12 +4,12 @@
 
 clutter:=N puts N boxes in the world that are not on the map; the robot must
 see them with the camera to get around them. people:=N (0 to 2) adds walkers
-pacing the hallway (M4.7). drops:=N cuts N openings in the hallway floor,
-also off the map (S4b). perception:=model runs the trained models on the
-camera image instead of reading the sim's exact depth (M4.6). With it,
-fault:= injects one perception fault from fault_start seconds (F1):
+pacing the hallway. drops:=N cuts N openings in the hallway floor, also
+off the map. perception:=model runs the trained models on the camera image
+instead of reading the sim's exact depth. With it, fault:= injects one
+perception fault from fault_start seconds:
     ... perception:=model fault:=delay fault_start:=20 fault_delay:=0.8
-monitor:=true puts the safety monitor (S2) between Nav2 and the sim: Nav2's
+monitor:=true puts the safety monitor between Nav2 and the sim: Nav2's
 commands go to cmd_vel_nav, and the monitor passes or stops them onto
 cmd_vel. It reads the model's floor mask, so it needs perception:=model.
 
@@ -38,9 +38,9 @@ from minifsd.world import floor_plan, occupancy
 SHARE = pathlib.Path(get_package_share_directory("mini_fsd_bringup"))
 PARAMS = str(SHARE / "config" / "nav2.yaml")
 SIM_TIME = {"use_sim_time": True}
-# The exported models (M4.4): src/minifsd/__init__.py -> repo root.
+# The exported ONNX models: src/minifsd/__init__.py -> repo root.
 MODELS = pathlib.Path(minifsd.__file__).resolve().parents[2] / "data/models"
-# perception_node's fault parameters and their defaults (F1): no fault.
+# perception_node's fault parameters; the defaults inject nothing.
 FAULT_ARGS = [
     ("fault", "none"),
     ("fault_start", "0.0"),
@@ -187,27 +187,26 @@ def generate_launch_description() -> launch.LaunchDescription:
             launch.actions.DeclareLaunchArgument(
                 "rooms_per_side", default_value="4"
             ),
-            # Off the map on purpose: only the camera can see these (R10).
+            # Off the map on purpose: only the camera can see these.
             launch.actions.DeclareLaunchArgument("clutter", default_value="6"),
             launch.actions.DeclareLaunchArgument("people", default_value="0"),
-            # S4b: openings in the floor, also off the map.
+            # Openings in the floor, also off the map.
             launch.actions.DeclareLaunchArgument("drops", default_value="0"),
             launch.actions.DeclareLaunchArgument("rviz", default_value="true"),
-            # truth: the sim's exact depth (R10); model: the ONNX models
-            # on the RGB image (M4.6).
+            # truth: the sim's exact depth; model: the ONNX models on the
+            # RGB image.
             launch.actions.DeclareLaunchArgument(
                 "perception", default_value="truth"
             ),
             # Which models perception:=model runs (minifsd.perception.picks);
-            # picked-drops is S5f's floor model trained with openings.
+            # picked-drops swaps in the floor model trained with openings.
             launch.actions.DeclareLaunchArgument(
                 "variant", default_value="picked"
             ),
-            # S2: the safety monitor between Nav2 and the sim.
             launch.actions.DeclareLaunchArgument(
                 "monitor", default_value="false"
             ),
-            # F1: one perception fault, model mode only (see the node).
+            # One perception fault, model mode only (see perception_node).
             *(
                 launch.actions.DeclareLaunchArgument(name, default_value=d)
                 for name, d in FAULT_ARGS
@@ -221,7 +220,7 @@ def generate_launch_description() -> launch.LaunchDescription:
                 arguments=["--frame-id", "map", "--child-frame-id", "odom"],
             ),
             launch.actions.OpaqueFunction(function=_map_server),
-            # The camera to obstacle points for the costmaps (R10, M4.6).
+            # The camera to obstacle points for the costmaps.
             launch_ros.actions.Node(
                 package="mini_fsd_perception",
                 executable="perception_node",

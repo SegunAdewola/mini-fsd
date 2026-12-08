@@ -1,6 +1,6 @@
 """Checks nav.launch.py and the Nav2 parameters against the robot model.
 
-Driving to a goal is a hand test (R8 in the plan). These checks catch the
+Driving to a goal is a hand test. These checks catch the
 mistakes that are easy to make and slow to find in RViz: a node missing from
 the launch, a map that doesn't match the sim's seed, or Nav2 limits that
 disagree with the robot in mjcf.py.
@@ -145,7 +145,7 @@ def test_starts_the_perception_node() -> None:
 def test_costmaps_mark_the_camera_obstacles(costmap: str) -> None:
     # Both: the local one so MPPI won't drive into a box, the global one so
     # the planner replans around it. With the local one only, the robot
-    # stalled in front of a box its global path ran through (2026-11-24).
+    # stalled in front of a box its global path ran through.
     p = _params()[costmap][costmap]["ros__parameters"]
     # Order matters: static first, inflation last so it inflates both.
     assert p["plugins"] == ["static_layer", "obstacle_layer", "inflation_layer"]
@@ -161,7 +161,7 @@ def test_costmaps_mark_the_camera_obstacles(costmap: str) -> None:
 def test_bt_waits_long_enough_for_a_busy_controller() -> None:
     # With sim, rendering, MPPI and perception on one 8 GB laptop, the
     # default 20 ms wait for the controller to accept a new path aborted
-    # goals the robot was about to reach (R10 log, 2026-11-24).
+    # goals the robot was about to reach.
     p = _params()["bt_navigator"]["ros__parameters"]
     assert p["default_server_timeout"] >= 200  # milliseconds
 
@@ -178,7 +178,7 @@ def test_nav_launch_adds_clutter_by_default() -> None:
 
 
 def test_nav_launch_has_no_drops_unless_asked() -> None:
-    # S4b: openings change the world, so runs from before S4 keep theirs.
+    # Openings change the world, so runs without them keep their worlds.
     args = {
         e.name: e.default_value
         for e in _description().entities
@@ -212,7 +212,7 @@ def test_without_the_monitor_nav2_drives_the_sim_directly() -> None:
 
 
 def test_with_the_monitor_nav2_drives_through_it() -> None:
-    # S2: the behaviors too, since drive_on_heading moves forward.
+    # The behaviors too, since drive_on_heading moves forward.
     nodes = {n.node_executable: n for n in _nodes(monitor="true")}
     assert nodes["safety_monitor"].node_package == "mini_fsd_safety"
     for server in ("controller_server", "behavior_server"):
@@ -220,7 +220,7 @@ def test_with_the_monitor_nav2_drives_through_it() -> None:
 
 
 def test_the_monitor_is_off_by_default() -> None:
-    # M4.8's runs and S3's runs without it keep their wiring.
+    # Closed-loop runs without the monitor keep their wiring.
     args = {
         e.name: e.default_value
         for e in _description().entities
@@ -231,8 +231,8 @@ def test_the_monitor_is_off_by_default() -> None:
 
 
 def test_nav_launch_runs_the_picked_models_unless_asked() -> None:
-    # S5f: variant:=picked-drops swaps in the floor model trained on drops;
-    # every run before it used the picked models.
+    # variant:=picked-drops swaps in the floor model trained on drops; the
+    # earlier runs all used the picked models.
     args = {
         e.name: e.default_value
         for e in _description().entities

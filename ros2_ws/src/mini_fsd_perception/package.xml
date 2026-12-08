@@ -3,7 +3,7 @@
 <package format="3">
   <name>mini_fsd_perception</name>
   <version>0.1.0</version>
-  <description>Perception node: depth image to obstacle points for Nav2.</description>
+  <description>Perception node: camera image to obstacle points for Nav2.</description>
   <maintainer email="51415200+SegunAdewola@users.noreply.github.com">Oluwasegun Adewola</maintainer>
   <license>Apache-2.0</license>
 

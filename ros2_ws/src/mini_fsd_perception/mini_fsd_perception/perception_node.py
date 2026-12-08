@@ -1,19 +1,20 @@
-"""ROS 2 node: the camera to an obstacle point cloud for Nav2 (R10, M4.6).
+"""ROS 2 node: the camera to an obstacle point cloud for Nav2.
 
 The logic lives in minifsd (ADR 0003); this node converts messages. Two
 sources, chosen by the `source` parameter:
 
-- truth (R10): camera/depth/image_raw, the sim's exact depth in metres,
+- truth: camera/depth/image_raw, the sim's exact depth in metres,
   straight into obstacle points (minifsd.perception.obstacles).
-- model (M4.6): camera/color/image_raw through the picked models in ONNX
+- model: camera/color/image_raw through the picked models in ONNX
   Runtime (minifsd.perception.pipeline): floor mask, boxes and depth scaled
-  on the floor each frame. variant:=picked (the default) runs E6's picks,
-  through CoreML with the floor model at 196 px, the three at the same time
-  (E6.6); variant:=fp32 runs them as M4.8 did, FP32 on the CPU, in turn
+  on the floor each frame. variant:=picked (the default) runs the models
+  picked for the edge budget through CoreML, with the floor model at 196 px
+  and the three running at the same time; variant:=fp32 runs them FP32 on
+  the CPU, one after another
   (minifsd.perception.picks). It also publishes perception/overlay, the RGB
   frame with the floor tinted and the boxes drawn, for RViz, and
   perception/floor, the floor mask (mono8, 255 on the floor) with the
-  frame's own stamp, for the safety monitor (S2).
+  frame's own stamp, for the safety monitor.
 
 Either way the cloud goes to camera/obstacles in base_link, which the
 costmaps' obstacle layers mark. The camera's pose comes from TF and its
@@ -22,13 +23,13 @@ intrinsics from CameraInfo, so nothing here assumes the sim.
 Model mode keeps only the newest frame (queue depth 1): a model slower than
 the camera should skip frames, not fall behind on old ones.
 
-Model mode can also inject one fault from a set time (F1,
-minifsd.faults.injector): fault:=blackout, delay, drop or depth_scale, with
+Model mode can also inject one fault from a set time
+(minifsd.faults.injector): fault:=blackout, delay, drop or depth_scale, with
 fault_start, fault_delay, fault_drop_rate, fault_scale and fault_seed. Every
 frame goes through the injector; a delayed one is released by a 10 ms timer
 and keeps its own stamp, so it reaches the costmaps and the safety monitor
 looking old. Truth mode refuses faults: blacking out an image means nothing
-to the sim's exact depth, and F2 tests the robot as it runs, on the models.
+to the sim's exact depth, and the fault runs test the robot on the models.
 """
 
 import math

@@ -2,7 +2,7 @@
 
 The fake stands in for Nav2's bt_navigator, so these tests check only our
 node: the instruction becomes the right goal pose, and the outcome comes back
-on /mission/status. Driving to the goal is the hand test (R9 in the plan).
+on /mission/status. Driving to the goal is a hand test.
 """
 
 import math

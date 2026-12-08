@@ -49,12 +49,12 @@ def generate_launch_description() -> launch.LaunchDescription:
             launch.actions.DeclareLaunchArgument(
                 "people",
                 default_value="0",
-                description="Walkers pacing the hallway, 0 to 2 (M4.7)",
+                description="Walkers pacing the hallway, 0 to 2",
             ),
             launch.actions.DeclareLaunchArgument(
                 "drops",
                 default_value="0",
-                description="Openings in the floor, not on the map (S4b)",
+                description="Openings in the floor, not on the map",
             ),
             launch.actions.DeclareLaunchArgument(
                 "rviz", default_value="true", description="Start RViz"

@@ -1,4 +1,4 @@
-"""Smoke tests for safety_monitor against a fake robot (S2).
+"""Smoke tests for safety_monitor against a fake robot.
 
 The fake stands in for the sim and perception_node: it publishes the robot's
 pose on odom, broadcasts the camera's mount on TF, and publishes CameraInfo

@@ -1,4 +1,4 @@
-"""ROS 2 node: forward motion only onto floor seen (S2, ADR 0010).
+"""ROS 2 node: forward motion only onto floor seen (ADR 0010).
 
 The logic lives in minifsd.safety.monitor (ADR 0003); this node converts
 messages. It sits between Nav2 and the sim: Nav2 publishes cmd_vel_nav, and
@@ -11,11 +11,12 @@ into the floor memory at the robot's pose at that stamp, since the robot has
 moved on by the time the mask arrives. The poses come from odom, kept for a
 second (minifsd.safety.monitor.PoseHistory), not from TF: odom arrives on
 this node's own executor, in order, while TF's listener thread fell 100 to
-270 ms behind under load (S2). Each command is checked at the newest pose.
+270 ms behind under load. Each command is checked at the newest pose.
 TF gives only the camera's mount on the robot, which is static.
 
 Stops are counted by minifsd.safety.monitor.Gate, logged with their reason
-and published on safety/stops after every command, for S3's table.
+and published on safety/stops after every command, for the closed-loop
+results table.
 """
 
 import math

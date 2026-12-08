@@ -4,7 +4,7 @@ A probe node plays the camera: it publishes the camera's static transform,
 camera_info, a depth image of a wall 3 m ahead and an RGB frame. The
 geometry and the pipeline are tested in tests/perception (no ROS); this
 checks the wiring and frames, with source:=truth (sim depth) and
-source:=model (the ONNX models, M4.6), and the injected faults (F1). The
+source:=model (the ONNX models), and the injected faults. The
 model tests need the exported models in data/models and skip without them.
 """
 
@@ -41,7 +41,7 @@ needs_models = pytest.mark.skipif(
         (MODELS / name).exists()
         for name in (picks.FLOOR_MODEL, picks.FLOOR_196)
     ),
-    reason="needs the exported ONNX models in data/models (M4.4, E6.5)",
+    reason="needs the exported ONNX models in data/models",
 )
 
 
@@ -183,7 +183,7 @@ def test_publishes_the_wall_in_the_robot_frame(h: Harness) -> None:
 def test_model_mode_turns_rgb_into_a_cloud_and_an_overlay(
     variant: str,
 ) -> None:
-    # picked: E6's CoreML models, run in parallel (E6.6); fp32: M4.8's.
+    # picked: the CoreML models, run in parallel; fp32: FP32 on the CPU.
     rclpy.init()
     try:
         h = Harness(source="model", variant=variant)
@@ -270,7 +270,7 @@ def test_model_mode_publishes_the_floor_mask_with_the_frames_stamp(
     model: Callable[..., Harness],
 ) -> None:
     # The safety monitor files each mask at the robot's pose when the frame
-    # was taken (S2), so the stamp must be the frame's, not the publish time.
+    # was taken, so the stamp must be the frame's, not the publish time.
     h = model()
     h.spin_until(lambda: bool(h.camera.floors), timeout=MODEL_TIMEOUT)
     floor = h.camera.floors[-1]

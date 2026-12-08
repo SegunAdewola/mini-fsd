@@ -18,7 +18,7 @@ setup(
     zip_safe=True,
     maintainer="Oluwasegun Adewola",
     maintainer_email="51415200+SegunAdewola@users.noreply.github.com",
-    description="Perception node: depth image to obstacle points for Nav2.",
+    description="Perception node: camera image to obstacle points for Nav2.",
     license="Apache-2.0",
     entry_points={
         "console_scripts": [

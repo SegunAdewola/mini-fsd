@@ -7,9 +7,9 @@ between Sim and ROS messages:
 - A wall-clock timer steps Sim, then publishes /clock, /odom, the
   odom -> base_link transform, and the camera topics.
 - /sim/collisions (UInt32): running count of the robot's bumps into
-  anything but the floor (minifsd.eval.closed_loop.Bumps, M4.8).
+  anything but the floor (minifsd.eval.closed_loop.Bumps).
 - /sim/falls (UInt32): running count of falls into a floor opening, 0 or
-  1, since a fallen robot is held for good (ADR 0011, S4b).
+  1, since a fallen robot is held for good (ADR 0011).
 - At start-up, /tf_static gets base_link -> camera_link -> camera_optical_frame.
 
 This node owns simulation time. Its own timer runs on the wall clock, since
@@ -113,7 +113,6 @@ class SimNode(rclpy.node.Node):
 
         self._clock_pub = self.create_publisher(Clock, "clock", 10)
         self._odom_pub = self.create_publisher(Odometry, "odom", 10)
-        # Running count of bumps into anything but the floor (M4.8).
         self._bumps = closed_loop.Bumps()
         self._fall_logged = False
         self._collisions_pub = self.create_publisher(

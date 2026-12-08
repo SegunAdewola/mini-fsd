@@ -74,7 +74,7 @@ class MissionNode(rclpy.node.Node):
         q = frames.yaw_to_quaternion(goal.yaw)
         request.pose.pose.orientation = Quaternion(x=q.x, y=q.y, z=q.z, w=q.w)
         # Nav2 preempts the current goal if a new one arrives, so a second
-        # instruction simply replaces the first.
+        # instruction replaces the first.
         sent = self._nav.send_goal_async(request)
         sent.add_done_callback(lambda f: self._on_goal_response(f, number))
 

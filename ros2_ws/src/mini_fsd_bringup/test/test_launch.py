@@ -1,7 +1,7 @@
 """Checks that sim.launch.py is installed and starts the sim and RViz.
 
-Running the whole launch is a hand test (see R6 in the plan); this catches a
-missing install entry or a typo in a package or executable name.
+Running the whole launch is a hand test; this catches a missing install
+entry or a typo in a package or executable name.
 """
 
 import importlib.util
