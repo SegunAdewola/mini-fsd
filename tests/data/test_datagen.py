@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from minifsd.data import boxes, camera_effects, datagen
 from minifsd.geometry import frames
-from minifsd.world import clutter, floor_plan, mjcf, signs, sim
+from minifsd.world import clutter, drops, floor_plan, mjcf, signs, sim
 
 PLAN = floor_plan.generate_floor_plan(seed=0, rooms_per_side=2)
 
@@ -605,3 +605,114 @@ def test_furniture_flag_builds_tables_and_desks_into_the_split(
     kinds = {k for m in meta for k in m["furniture"]}
     assert kinds <= set(datagen.clutter_lib.FURNITURE_KINDS)
     assert {"table", "desk"} & kinds
+
+
+# S5d: openings in the data engine. The hallway runs along +x at y = 0, so an
+# opening ahead of PLAN's spawn sits across its middle.
+HOLE = drops.Rect(2.2, -0.4, 3.0, 0.4)
+
+
+def _openings(plan: floor_plan.FloorPlan, seed: int) -> tuple[drops.Rect, ...]:
+    # The stream the sim uses, [seed, 5], so a plan has the same openings in
+    # its frames as in its closed-loop runs.
+    return drops.generate_openings(plan, 2, np.random.default_rng([seed, 5]))
+
+
+def test_poses_without_openings_are_as_before() -> None:
+    # Asking for poses that face openings, in a plan with none, must not
+    # touch the pose stream: v10's plans keep their poses.
+    before = datagen.sample_poses(PLAN, 20, np.random.default_rng(3))
+    after = datagen.sample_poses(
+        PLAN, 20, np.random.default_rng(3), openings=(), facing=0.5
+    )
+    assert after == before
+
+
+@settings(max_examples=20, deadline=None)
+@given(st.integers(min_value=0, max_value=2**32 - 1))
+def test_no_pose_stands_over_an_opening(seed: int) -> None:
+    plan = floor_plan.generate_floor_plan(seed, rooms_per_side=4)
+    openings = _openings(plan, seed)
+    poses = datagen.sample_poses(
+        plan, 30, np.random.default_rng(seed), openings=openings, facing=0.5
+    )
+    assert len(poses) == 30
+    for p in poses:
+        for o in openings:
+            # A cell of slack, as for walls: the grid is 5 cm.
+            margin = datagen.CLEARANCE - 0.05
+            assert not clutter.contains(drops.as_box(o), p.x, p.y, margin)
+
+
+def test_facing_poses_look_at_an_opening_from_the_set_distance() -> None:
+    plan = floor_plan.generate_floor_plan(seed=1, rooms_per_side=4)
+    openings = _openings(plan, 1)
+    assert openings
+    poses = datagen.sample_poses(
+        plan, 40, np.random.default_rng(1), openings=openings, facing=1.0
+    )
+    near = datagen.floor_near_edge(sim.CameraSetup())
+    lo, hi = datagen.FACE_DISTANCE
+    for p in poses:
+
+        def aims_at(o: drops.Rect, p: floor_plan.Pose2D = p) -> bool:
+            cx, cy = (o.x_min + o.x_max) / 2, (o.y_min + o.y_max) / 2
+            distance = float(np.hypot(cx - p.x, cy - p.y))
+            bearing = np.arctan2(cy - p.y, cx - p.x)
+            off = abs((bearing - p.yaw + np.pi) % (2 * np.pi) - np.pi)
+            # Slack of one grid cell on distance, as poses sit at cell centres.
+            in_range = near + lo - 0.05 <= distance <= near + hi + 0.05
+            return in_range and off <= datagen.FACE_JITTER + 1e-6
+
+        assert any(aims_at(o) for o in openings), p
+
+
+@pytest.mark.gl
+def test_an_opening_takes_floor_away_and_none_of_it_is_floor() -> None:
+    pose = floor_plan.Pose2D(1.0, 0.0, 0.0)  # sees the floor from 2.07 m
+    (plain,) = datagen.render_frames(PLAN, [pose])
+    (holed,) = datagen.render_frames(PLAN, [pose], openings=(HOLE,))
+    # The opening only ever removes floor: no pixel becomes floor because of
+    # it, so whatever the camera sees through it is labelled not floor.
+    assert not (holed.floor & ~plain.floor).any()
+    removed = plain.floor & ~holed.floor
+    assert removed.mean() > 0.02  # the hole is plainly in view
+    # The removed pixels look down into the pit, past where the floor was.
+    assert (holed.depth[removed] > plain.depth[removed]).all()
+
+
+@pytest.mark.gl
+def test_meta_records_the_plans_openings(tmp_path: pathlib.Path) -> None:
+    pose = floor_plan.Pose2D(1.0, 0.0, 0.0)
+    (frame,) = datagen.render_frames(PLAN, [pose], openings=(HOLE,))
+    datagen.write_frame(frame, tmp_path)
+    (line,) = (tmp_path / "meta.jsonl").read_text().splitlines()
+    assert json.loads(line)["openings"] == [dataclasses.asdict(HOLE)]
+
+
+@pytest.mark.gl
+def test_drops_flag_cuts_the_same_openings_as_the_sim(
+    tmp_path: pathlib.Path,
+) -> None:
+    args = ["--split", "val", "--plans", "2", "--frames-per-plan", "2"]
+    datagen.main([*args, "--drops", "2", "--out", str(tmp_path)])
+    meta = [
+        json.loads(line)
+        for line in (tmp_path / "val" / "meta.jsonl").read_text().splitlines()
+    ]
+    for m in meta:
+        seed = m["plan_seed"]
+        rooms = int(np.random.default_rng([seed, 0]).integers(2, 7))
+        plan = floor_plan.generate_floor_plan(seed, rooms_per_side=rooms)
+        expected = [dataclasses.asdict(o) for o in _openings(plan, seed)]
+        assert expected and m["openings"] == expected
+
+
+@pytest.mark.gl
+def test_without_drops_frames_record_no_openings(
+    tmp_path: pathlib.Path,
+) -> None:
+    args = ["--split", "val", "--plans", "1", "--frames-per-plan", "2"]
+    datagen.main([*args, "--out", str(tmp_path)])
+    lines = (tmp_path / "val" / "meta.jsonl").read_text().splitlines()
+    assert all(json.loads(line)["openings"] == [] for line in lines)
