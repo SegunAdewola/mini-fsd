@@ -1443,20 +1443,12 @@ Explorer, ran the experiments and wrote this report.
 
 \section*{AI Tool Disclosure}
 
-% TODO(disclosure): Segun to check every sentence below against how the work
-% actually went, and edit before submitting.
-I used Claude Code, Anthropic's coding assistant, throughout the project as a
-pair programmer. For each step of the implementation plan it explained the
-concept and laid out design options; I picked between them, and the choices
-someone might question are recorded as decision records in the repository. It
-wrote the failing tests first. For core logic it then wrote a skeleton whose
-key parts I filled in; for configuration, launch files and plotting code it
-wrote the whole file, which I did not accept until I could explain every line.
-It also ran the tests, builds and experiment scripts on my laptop, searched for
-related papers, and drafted much of this report's text, which I checked
-against the result logs and edited. I made every commit myself. I can explain
-each part of the code and each design decision, and the numbers here come from
-logs that the repository's scripts reproduce.
+I used Claude Code, Anthropic's coding assistant, as a pair programmer. I made
+the design decisions, which are recorded in the repository's decision records.
+For the early core modules it wrote a skeleton whose key parts I filled in;
+later, under time pressure, it wrote most of the code in full, which I reviewed
+before committing. It also ran experiment scripts and helped draft this report,
+and every number in it was checked against the result logs.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
