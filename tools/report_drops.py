@@ -16,6 +16,7 @@ import pathlib
 import numpy as np
 from matplotlib import figure
 
+from minifsd.eval import figstyle
 from minifsd.perception import onnx_models, picks
 from minifsd.world import floor_plan, mjcf, scene, sim
 
@@ -55,13 +56,16 @@ def render(look: str) -> tuple[np.ndarray, np.ndarray]:
     return rgb, truth
 
 
+@figstyle.styled
 def main() -> None:
     """Writes OUT."""
     v = picks.variant("picked")
     floor = onnx_models.OnnxFloor(
         MODELS / v.floor_file, 2, v.coreml, MODELS / picks.COREML_CACHE
     )
-    fig = figure.Figure(figsize=(3.4, 2.75), dpi=200, layout="constrained")
+    fig = figure.Figure(
+        figsize=(figstyle.COLUMN_IN, 2.8), dpi=200, layout="constrained"
+    )
     axes = fig.subplots(2, 2)
     rows = (("s4a", "Flat lower floor"), ("s4d", "Pit"))
     for row, (look, label) in enumerate(rows):
@@ -73,9 +77,9 @@ def main() -> None:
             ax.set_xticks([])
             ax.set_yticks([])
             if row == 0:
-                ax.set_title(("Render", "Floor model")[col], fontsize=8)
+                ax.set_title(("Render", "Floor model")[col])
             if col == 0:
-                ax.set_ylabel(label, fontsize=8)
+                ax.set_ylabel(label)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT)
     print(f"wrote {OUT}")

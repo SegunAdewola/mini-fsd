@@ -6,14 +6,22 @@ S3: the three runs pooled (s3.jsonl, s3-r2.jsonl, s3-r3.jsonl), each run's
 rows on its own to show the spread, and the paired sign test on bumps over
 all three. F2 (f2.jsonl): one row per fault and monitor setting, and the
 paired test on bumps per fault. S5c (s5.jsonl): all missions and the
-exposed ones, and the paired test on falls. Files not there yet are
+exposed ones, and the paired test on falls; the same for S5f's rerun with
+the floor model trained with openings (s5-drops.jsonl). Files not there yet are
 skipped. The LaTeX rows go into the report's tables as they are.
+
+    pixi run python tools/report_loop.py --plot-s3 docs/report/figures/s3.pdf
+
+also draws S3's bumps per mission without and with the monitor, one line
+per run and one for the three pooled.
 """
 
+import argparse
 import pathlib
+import statistics
 from collections.abc import Callable, Sequence
 
-from minifsd.eval import closed_loop
+from minifsd.eval import closed_loop, report
 from minifsd.world import floor_plan
 
 LOOP = pathlib.Path("runs/closed_loop")
@@ -63,6 +71,30 @@ def s3() -> None:
     _test(runs, lambda m: m.collisions, "bumps")
 
 
+def _bumps(missions: Sequence[closed_loop.Mission]) -> tuple[float, float]:
+    """Mean bumps per mission without the monitor, then with it."""
+    return (
+        statistics.fmean(m.collisions for m in missions if not m.monitor),
+        statistics.fmean(m.collisions for m in missions if m.monitor),
+    )
+
+
+def plot_s3(path: pathlib.Path) -> None:
+    """Draws each S3 run's bumps per mission, off and on, and the pool."""
+    runs = [_load(name) for name in S3_RUNS]
+    runs = [run for run in runs if run]
+    series = {f"run {i}": _bumps(run) for i, run in enumerate(runs, 1)}
+    series["pooled"] = _bumps([m for run in runs for m in run])
+    fig = report.plot_paired(
+        series,
+        ("monitor off", "monitor on"),
+        "bumps per mission",
+        emphasis="pooled",
+    )
+    fig.savefig(path)
+    print(f"wrote {path}")
+
+
 def f2() -> None:
     """One row per fault and setting, then each fault's paired test."""
     missions = _load("f2.jsonl")
@@ -75,9 +107,9 @@ def f2() -> None:
         _test([mine], lambda m: m.collisions, f"{fault}, bumps")
 
 
-def s5() -> None:
+def s5(name: str = "s5.jsonl", what: str = "S5c") -> None:
     """All missions and the exposed ones, then the paired test on falls."""
-    missions = _load("s5.jsonl")
+    missions = _load(name)
     if not missions:
         return
     plans = {
@@ -85,7 +117,7 @@ def s5() -> None:
         for seed in {m.seed for m in missions}
     }
     exposed = [m for m in missions if closed_loop.is_exposed(m, plans[m.seed])]
-    print(f"% S5c: {len(exposed)} of {len(missions)} missions exposed")
+    print(f"% {what}: {len(exposed)} of {len(missions)} missions exposed")
     _rows(missions, "all")
     _rows(exposed, "exposed")
     _test([missions], lambda m: m.falls, "falls")
@@ -94,9 +126,17 @@ def s5() -> None:
 
 def main() -> None:
     """Prints every table whose results exist."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--plot-s3", type=pathlib.Path, help="also draw S3's bumps here"
+    )
+    args = parser.parse_args()
     s3()
     f2()
     s5()
+    s5("s5-drops.jsonl", "S5f, the floor model trained with openings")
+    if args.plot_s3:
+        plot_s3(args.plot_s3)
 
 
 if __name__ == "__main__":

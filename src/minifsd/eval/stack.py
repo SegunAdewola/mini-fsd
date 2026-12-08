@@ -28,7 +28,7 @@ import numpy as np
 from matplotlib import figure as mpl_figure
 from matplotlib import ticker
 
-from minifsd.eval import harness, report
+from minifsd.eval import figstyle, harness, report
 from minifsd.geometry import frames
 from minifsd.perception import picks
 
@@ -100,6 +100,7 @@ def summary(ms: Sequence[float]) -> tuple[float, float]:
     return float(p50), float(p95)
 
 
+@figstyle.styled
 def plot(
     runs: Sequence[Mapping[str, Any]], budget_ms: float = report.BUDGET_MS
 ) -> mpl_figure.Figure:
@@ -117,7 +118,9 @@ def plot(
     order = sorted(
         setups, key=lambda k: float(np.median([r["p50_ms"] for r in setups[k]]))
     )
-    fig = mpl_figure.Figure(figsize=(4.8, 1.9), dpi=200, layout="constrained")
+    fig = mpl_figure.Figure(
+        figsize=(figstyle.COLUMN_IN, 1.5), dpi=200, layout="constrained"
+    )
     ax = fig.add_subplot()
     for y, key in enumerate(order):
         for r in setups[key]:
@@ -155,8 +158,8 @@ def plot(
     ax.xaxis.set_major_locator(ticker.FixedLocator([25, 50, 100, 200, 400]))
     ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v:g}"))
     ax.xaxis.set_minor_formatter(ticker.NullFormatter())
-    ax.set_xlabel("ms per frame: p50 (dot) to p95, log scale", fontsize=8)
-    ax.tick_params(colors=report.INK_SECONDARY, labelsize=7)
+    ax.set_xlabel("ms per frame: p50 (dot) to p95, log scale")
+    ax.tick_params(colors=report.INK_SECONDARY)
     ax.grid(axis="x", color=report.GRID, linewidth=0.6)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)

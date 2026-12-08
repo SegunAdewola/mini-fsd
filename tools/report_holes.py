@@ -1,6 +1,8 @@
 """How much of an opening each floor model calls floor, by distance (S5f).
 
     pixi run -e cv python tools/report_holes.py
+    pixi run -e cv python tools/report_holes.py \
+        --plot docs/report/figures/holes.pdf
 
 The S4d diagnostic as a tool, so v10's floor model and S5f's (trained with
 openings) are measured the same way. Seed 0's hallway, as in the drops
@@ -17,6 +19,8 @@ Per model and distance it prints two shares:
 - floor found: of the true floor in the holed frame, how much the model
   finds. A model that "sees" holes only by calling less floor everywhere
   shows up here, and so would stop the robot more on real floor.
+
+--plot also draws the first share against distance, one line per model.
 """
 
 import argparse
@@ -25,6 +29,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from minifsd.eval import report
 from minifsd.perception import onnx_models, picks
 from minifsd.world import drops, floor_plan, scene, sim
 
@@ -33,6 +38,8 @@ CLUTTER = 6  # nav.launch.py's default, as in the drops figure
 DISTANCES = tuple(np.round(np.arange(0.5, 2.51, 0.25), 2))
 MODELS = pathlib.Path("data/models")
 FILES = (picks.FLOOR_196, picks.FLOOR_DROPS_196)
+# The plot's names for the files, as the report calls the two models.
+NAMES = {picks.FLOOR_196: "v10", picks.FLOOR_DROPS_196: "drops"}
 
 
 def opening_ahead(openings: Sequence[drops.Rect]) -> drops.Rect:
@@ -68,6 +75,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Prints the table for each floor model file."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("files", nargs="*", default=list(FILES))
+    parser.add_argument(
+        "--plot", type=pathlib.Path, help="also draw hole called floor here"
+    )
     args = parser.parse_args(argv)
     models = {
         name: onnx_models.OnnxFloor(
@@ -92,6 +102,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     print("model | distance m | hole px | hole called floor | floor found")
     for name, d, n, called, found in sorted(rows):
         print(f"{name} | {d:.2f} | {n} | {called:.0%} | {found:.0%}")
+    if args.plot:
+        series = {
+            NAMES.get(name, name): [
+                (d, called) for m, d, _, called, _ in rows if m == name
+            ]
+            for name in args.files
+        }
+        report.plot_by_distance(series, "hole called floor").savefig(args.plot)
+        print(f"wrote {args.plot}")
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ from typing import Any
 from matplotlib import figure as mpl_figure
 from matplotlib import ticker
 
-from minifsd.eval import harness
+from minifsd.eval import figstyle, harness
 
 MISSING = "—"
 BUDGET_MS = 50.0  # the design's budget for the whole perception stack
@@ -142,13 +142,6 @@ def pareto_front(points: Sequence[tuple[float, float]]) -> list[int]:
     return [
         i for i, p in enumerate(points) if not any(beats(q, p) for q in points)
     ]
-
-
-def front_line(
-    points: Sequence[tuple[float, float]],
-) -> list[tuple[float, float]]:
-    """The front as (latency, accuracy) points, fastest first, to draw."""
-    return sorted((points[i][1], points[i][0]) for i in pareto_front(points))
 
 
 def table(
@@ -339,40 +332,32 @@ def latex(
     return "\n".join(out) + "\n"
 
 
+@figstyle.styled
 def plot(
     lines: Sequence[Line],
     metric: str,
     dataset: str,
     budget_ms: float = BUDGET_MS,
 ) -> mpl_figure.Figure:
-    """Accuracy against p50 latency, front joined, budget marked.
+    """Accuracy against p50 latency, front filled, budget marked.
 
-    Front candidates are filled and joined; beaten ones are hollow grey, so
-    the two read apart in greyscale print too. Every point is named.
+    Front candidates are filled; beaten ones are hollow grey, so the two
+    read apart in greyscale print too. Every point is named. The front is
+    not joined: with three points, a line mostly draws empty space.
     """
     shown = [x for x in lines if x.scores.get(dataset) is not None and x.p50_ms]
-    fig = mpl_figure.Figure(figsize=(4.8, 3.2), dpi=200, layout="constrained")
+    fig = mpl_figure.Figure(
+        figsize=(figstyle.COLUMN_IN, 2.4), dpi=200, layout="constrained"
+    )
     ax = fig.add_subplot()
     points = [
         (float(x.scores[dataset] or 0.0), float(x.p50_ms or 0.0)) for x in shown
     ]
-    if points:
-        xs, ys = zip(*front_line(points), strict=True)
-        # Steps, not a slope: there is no model between two front points, so
-        # the best on offer at latency x is the last front point at or below x.
-        ax.plot(
-            xs,
-            ys,
-            color=FRONT_COLOUR,
-            linewidth=2,
-            zorder=2,
-            drawstyle="steps-post",
-        )
     for x, (acc, ms) in zip(shown, points, strict=True):
         ax.scatter(
             [ms],
             [acc],
-            s=64,
+            s=36,
             zorder=3,
             facecolor=FRONT_COLOUR if x.on_front else "white",
             edgecolor=FRONT_COLOUR if x.on_front else INK_SECONDARY,
@@ -381,7 +366,7 @@ def plot(
         ax.annotate(
             NAMES.get(x.candidate, x.candidate),
             (ms, acc),
-            xytext=(6, 4),
+            xytext=(5, 3),
             textcoords="offset points",
             fontsize=7,
             color=INK,
@@ -403,14 +388,136 @@ def plot(
         slowest = max(ms for _, ms in points)
         ax.set_xlim(fastest / 1.5, max(slowest, budget_ms) * 3)
     ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    ax.set_xlabel("p50 latency, ms (log scale)", color=INK, fontsize=8)
+    ax.set_xlabel("p50 latency, ms (log scale)", color=INK)
     ax.set_ylabel(
         f"{METRIC_LABELS.get(metric, metric)} on {dataset_label(dataset)}",
         color=INK,
-        fontsize=8,
     )
-    ax.tick_params(colors=INK_SECONDARY, labelsize=7)
+    ax.tick_params(colors=INK_SECONDARY)
     ax.grid(color=GRID, linewidth=0.6)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(INK_SECONDARY)
+    return fig
+
+
+# Series in order: the first is the baseline, grey and round; the second the
+# new model, blue and square, as in the front plot's beaten and front points.
+SERIES_STYLE = ((INK_SECONDARY, "o"), (FRONT_COLOUR, "s"))
+
+
+@figstyle.styled
+def plot_by_distance(
+    series: Mapping[str, Sequence[tuple[float, float]]], ylabel: str
+) -> mpl_figure.Figure:
+    """A share (0 to 1) against distance in metres, one line per series.
+
+    Drawn in percent on the whole 0 to 100 range, so a small share looks
+    small. At most two series, told apart by marker as well as colour.
+    """
+    fig = mpl_figure.Figure(
+        figsize=(figstyle.COLUMN_IN, 1.9), dpi=200, layout="constrained"
+    )
+    ax = fig.add_subplot()
+    for (name, points), (colour, marker) in zip(
+        series.items(), SERIES_STYLE, strict=False
+    ):
+        ds = [d for d, _ in points]
+        shares = [100 * share for _, share in points]
+        ax.plot(
+            ds,
+            shares,
+            color=colour,
+            marker=marker,
+            markersize=4,
+            linewidth=1.5,
+            label=name,
+        )
+    ax.set_ylim(0.0, 100.0)
+    ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v:g}%"))
+    ax.set_xlabel("distance to the opening, m", color=INK)
+    ax.set_ylabel(ylabel, color=INK)
+    ax.tick_params(colors=INK_SECONDARY)
+    ax.grid(color=GRID, linewidth=0.6)
+    # Above the plot, in one row, where no line can run under it.
+    ax.legend(
+        frameon=False,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.0),
+        ncol=len(series),
+    )
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(INK_SECONDARY)
+    return fig
+
+
+def _spread(ends: Mapping[str, float], gap: float) -> list[tuple[str, float]]:
+    """Label heights near ends, lowest first, at least gap apart.
+
+    Ties and near ties are pushed up in turn, so names never print over
+    each other, and then all are moved back down together by the mean
+    push, so the names stay centred on their lines.
+    """
+    placed: list[tuple[str, float]] = []
+    for name, y in sorted(ends.items(), key=lambda kv: kv[1]):
+        if placed and y < placed[-1][1] + gap:
+            y = placed[-1][1] + gap
+        placed.append((name, y))
+    shift = sum(y - ends[name] for name, y in placed) / max(len(placed), 1)
+    return [(name, y - shift) for name, y in placed]
+
+
+@figstyle.styled
+def plot_paired(
+    series: Mapping[str, tuple[float, float]],
+    ends: tuple[str, str],
+    ylabel: str,
+    emphasis: str | None = None,
+) -> mpl_figure.Figure:
+    """One line per series from its first value to its second.
+
+    For repeats of one experiment under two settings, such as each run's
+    bumps without and with the monitor: lines that all fall show the change
+    held in every repeat. The repeats share one colour, since they aren't
+    categories; the emphasis series (such as the pooled mean) is drawn
+    darker and thicker. Each line is named at its right end. Counts, so the
+    axis starts at zero.
+    """
+    fig = mpl_figure.Figure(
+        figsize=(figstyle.COLUMN_IN, 2.0), dpi=200, layout="constrained"
+    )
+    ax = fig.add_subplot()
+    for name, (first, second) in series.items():
+        strong = name == emphasis
+        ax.plot(
+            [0, 1],
+            [first, second],
+            color=INK if strong else FRONT_COLOUR,
+            linewidth=2.0 if strong else 1.0,
+            marker="o",
+            markersize=4 if strong else 3,
+            zorder=3 if strong else 2,
+            label=name,
+        )
+    top = max(max(pair) for pair in series.values()) * 1.1
+    for name, y in _spread({k: v[1] for k, v in series.items()}, top * 0.09):
+        ax.text(
+            1.06,
+            y,
+            name,
+            va="center",
+            fontsize=7,
+            color=INK if name == emphasis else INK_SECONDARY,
+        )
+    ax.set_ylim(0.0, top)
+    ax.set_xticks([0, 1], list(ends))
+    ax.set_xlim(-0.25, 1.45)  # room on the right for the names
+    ax.set_ylabel(ylabel, color=INK)
+    ax.tick_params(colors=INK_SECONDARY)
+    ax.grid(axis="y", color=GRID, linewidth=0.6)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     for side in ("left", "bottom"):

@@ -3,6 +3,7 @@
 import json
 import pathlib
 
+import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -131,12 +132,6 @@ def test_an_unknown_metric_is_an_error(tmp_path: pathlib.Path) -> None:
         report.table(rows, "floor", "abs_rel", ["nyuv2-val"], "nyuv2-val")
 
 
-def test_front_line_runs_from_fast_to_accurate() -> None:
-    points = [(0.33, 3.0), (0.37, 134.0), (0.47, 91.0), (0.20, 50.0)]
-    # Only classical (0.33, 3 ms) and dino (0.47, 91 ms) are unbeaten.
-    assert report.front_line(points) == [(3.0, 0.33), (91.0, 0.47)]
-
-
 def test_plot_writes_an_image_with_the_budget_line(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -249,3 +244,82 @@ def test_latency_comes_only_from_the_clean_runs_when_given(
     assert (merged["dino"].p50_ms, merged["dino"].p95_ms) == (82.0, 164.0)
     # No clean run: no latency at all, rather than the noisy one.
     assert merged["seg"].p50_ms is None and merged["seg"].p95_ms is None
+
+
+HOLES = {
+    "v10": [(0.5, 0.91), (1.0, 0.40), (1.5, 0.63)],
+    "drops": [(0.5, 0.17), (1.0, 0.08), (1.5, 0.14)],
+}
+
+
+def test_by_distance_draws_one_line_per_series_in_percent() -> None:
+    ax = report.plot_by_distance(HOLES, "hole called floor").axes[0]
+    drawn = {
+        line.get_label(): (
+            np.asarray(line.get_xdata(), float).tolist(),
+            np.asarray(line.get_ydata(), float).tolist(),
+        )
+        for line in ax.get_lines()
+    }
+    # approx: 100 * 0.14 is one rounding step off 14.
+    assert drawn == {
+        "v10": ([0.5, 1.0, 1.5], pytest.approx([91.0, 40.0, 63.0])),
+        "drops": ([0.5, 1.0, 1.5], pytest.approx([17.0, 8.0, 14.0])),
+    }
+
+
+def test_by_distance_names_each_series_and_spans_the_whole_share() -> None:
+    ax = report.plot_by_distance(HOLES, "hole called floor").axes[0]
+    legend = ax.get_legend()
+    assert legend is not None
+    assert [t.get_text() for t in legend.get_texts()] == ["v10", "drops"]
+    assert ax.get_ylim() == (0.0, 100.0)  # a share, so the whole range
+    markers = {line.get_marker() for line in ax.get_lines()}
+    assert len(markers) == 2  # apart in greyscale print too
+
+
+RUNS = {"run 1": (6.70, 3.15), "run 2": (5.40, 1.90), "run 3": (4.60, 1.90)}
+
+
+def test_paired_draws_each_series_from_its_first_value_to_its_second() -> None:
+    ax = report.plot_paired(RUNS, ("off", "on"), "bumps").axes[0]
+    drawn = {
+        line.get_label(): np.asarray(line.get_ydata(), float).tolist()
+        for line in ax.get_lines()
+    }
+    assert drawn == {name: list(pair) for name, pair in RUNS.items()}
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["off", "on"]
+
+
+def test_paired_names_each_line_at_its_end_and_starts_at_zero() -> None:
+    ax = report.plot_paired(RUNS, ("off", "on"), "bumps").axes[0]
+    assert {t.get_text() for t in ax.texts} == set(RUNS)
+    assert ax.get_ylim()[0] == 0.0  # counts, so the axis starts at zero
+
+
+def test_paired_sets_the_emphasised_series_apart() -> None:
+    series = {**RUNS, "pooled": (5.57, 2.32)}
+    ax = report.plot_paired(
+        series, ("off", "on"), "bumps", emphasis="pooled"
+    ).axes[0]
+    widths = {line.get_label(): line.get_linewidth() for line in ax.get_lines()}
+    assert widths["pooled"] > max(widths[name] for name in RUNS)
+
+
+def test_paired_keeps_names_apart_when_values_tie() -> None:
+    # Runs 2 and 3 both end at 1.90.
+    fig = report.plot_paired(RUNS, ("off", "on"), "bumps")
+    fig.draw_without_rendering()
+    boxes = [t.get_window_extent() for t in fig.axes[0].texts]
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1 :]:
+            assert not a.overlaps(b)
+
+
+def test_paired_names_stay_centred_on_their_lines() -> None:
+    # Pushing ties apart moves the names, but the group stays centred on
+    # the values, so no name ends up far above its own line.
+    ends = {name: pair[1] for name, pair in RUNS.items()}
+    placed = dict(report._spread(ends, gap=0.5))
+    shifts = [placed[name] - y for name, y in ends.items()]
+    assert sum(shifts) == pytest.approx(0.0)
