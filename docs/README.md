@@ -34,6 +34,7 @@ its consequences and the alternatives that were rejected.
 - [0009 Model the compute budgets with thread caps, not Docker](decisions/0009-thread-cap-budget-profiles.md)
 - [0010 Let the safety monitor drive only onto floor it has seen](decisions/0010-safety-monitor-floor-memory.md)
 - [0011 Count a fall from geometry, not physics](decisions/0011-geometric-falls.md)
+- [0012 Score each test floor once, on its own day, with a list fixed first](decisions/0012-test-floors-scored-one-at-a-time.md)
 
 ## Learning
 
