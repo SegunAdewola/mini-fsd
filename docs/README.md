@@ -1,21 +1,17 @@
 # Documentation
 
-Start with the design, then the implementation plan for the current step.
+Start with the design, then the ADRs for the changes made since.
 
 ## Project
 
 - [Design](design.md): what Mini FSD does, the architecture, the experiments,
-  and the evaluation plan. Approved Nov 10, 2026.
-- [Implementation plan](implementation-plan.md): build order, current step,
-  testing ladder, open follow-ups and the decisions log.
+  and the evaluation plan, as approved on Nov 10, 2026.
 - [Repository layout](repo.md): where code and docs live.
 - [Real photo protocol](real-photo-protocol.md): how the real photo set is taken
   (heights, settings, counts, split).
 - [Labelling guide](labelling-guide.md): what to label in each real photo, and
   the labelling tool's controls.
-- [Demo notes](demo.md): the Dec 15 running order, fallbacks, numbers to quote
-  and questions to expect.
-- [Proposal](proposal/): the Nov 10 proposal PDF and pitch notes.
+- [Proposal](proposal/proposal.pdf): the one-page project proposal from Nov 10.
 
 ## Decisions
 
@@ -35,10 +31,3 @@ its consequences and the alternatives that were rejected.
 - [0010 Let the safety monitor drive only onto floor it has seen](decisions/0010-safety-monitor-floor-memory.md)
 - [0011 Count a fall from geometry, not physics](decisions/0011-geometric-falls.md)
 - [0012 Score each test floor once, on its own day, with a list fixed first](decisions/0012-test-floors-scored-one-at-a-time.md)
-
-## Learning
-
-- [Study guide](study-guide/README.md): a minimum track of outside material
-  (about 6 hours), a week-by-week learning path, and project reference notes.
-- [Paper reading list](papers.md): papers behind every model and method we
-  compare.

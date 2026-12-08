@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-11-22
-- Plan step: 0.4
 
 ## Context
 
@@ -52,8 +51,8 @@ a solver bug.
 - 6.4 GB of disk on a machine with little free space.
 - RoboStack's current builds need macOS 14 or later, recorded as the platform
   floor in `pixi.toml`.
-- The Nav2 `map_server` check from the original spike plan moved to step R8,
-  where the generated map is served for real.
+- The Nav2 `map_server` check from the original spike plan moved to the later
+  step that serves the generated map.
 
 ## Alternatives considered
 

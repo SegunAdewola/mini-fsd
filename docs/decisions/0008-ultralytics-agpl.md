@@ -1,8 +1,7 @@
 # ADR 0008: Train YOLO26n with Ultralytics, keep the repo Apache-2.0
 
-- Status: Accepted (revisit at T5 if YOLO26n wins E1)
+- Status: Accepted (revisit if YOLO26n wins E1)
 - Date: 2026-11-25
-- Plan step: E1a
 
 ## Context
 
@@ -10,7 +9,7 @@ E1 compares two detectors: YOLO26n (Ultralytics) and RF-DETR Nano (Roboflow,
 Apache-2.0). The `ultralytics` package and its pretrained weights are AGPL-3.0,
 and Ultralytics treats models trained with them, and their exports, as covered
 by that license too. ADR 0006 licensed the repo under Apache-2.0 and left this
-for M3.
+open until training started.
 
 The package also brings practical trouble: it requires the PyPI `opencv-python`,
 which would sit next to conda's OpenCV in our pixi environments, the clash
@@ -23,12 +22,12 @@ which would sit next to conda's OpenCV in our pixi environments, the clash
   rest of the package never loads it and the local environments don't have it.
 - Training exports the best model to ONNX. The harness scores that file with
   ONNX Runtime and our own pre- and postprocessing, which is also how the demo
-  runs models (design, M6). No Ultralytics code runs on the M1.
+  runs models. No Ultralytics code runs on the M1.
 - Weights are never committed (as for every model).
 - Our code stays Apache-2.0. If YOLO26n wins E1 and goes into the demo, the demo
   is distributed under the AGPL's terms. The source is public already, so that
   costs little, and the README will say which parts are covered. That choice is
-  confirmed at T5.
+  confirmed once E1 is decided.
 
 ## Consequences
 

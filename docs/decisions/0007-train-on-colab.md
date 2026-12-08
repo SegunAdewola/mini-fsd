@@ -3,16 +3,15 @@
 - Status: Accepted; amended 2026-11-26 (Explorer now runs the training, see the
   end)
 - Date: 2026-11-25
-- Plan step: T2
 
 ## Context
 
-M3 trains five or so models (SegFormer-B0, a DINO head, YOLO26n, RF-DETR Nano, a
-small depth network) between Nov 26 and Dec 2. The M1 has no CUDA and 8 GB of
-memory, so training happens elsewhere. The design planned Northeastern's
-Explorer cluster: 8 h jobs on the `gpu` partition, SSH keys required since Nov
-6, Slurm scripts, scratch space to set up. None of that is set up yet, and the
-time to learn it now competes with the report (Dec 8).
+The model experiments train five or so models (SegFormer-B0, a DINO head,
+YOLO26n, RF-DETR Nano, a small depth network) between Nov 26 and Dec 2. The M1
+has no CUDA and 8 GB of memory, so training happens elsewhere. The design
+planned Northeastern's Explorer cluster: 8 h jobs on the `gpu` partition, SSH
+keys required since Nov 6, Slurm scripts, scratch space to set up. None of that
+is set up yet, and the time to learn it now competes with the report (Dec 8).
 
 Colab's free tier gives a T4 (16 GB) in a browser with nothing to install beyond
 `pip install`. Its limits: sessions end after at most about 12 h and after about
@@ -37,15 +36,14 @@ Train on Colab's free tier. Everything that matters lives outside the session:
 
 ## Consequences
 
-- No cluster setup now; the first training run can happen the day the adapters
-  (T3) are done.
+- No cluster setup now; the first training run can happen the day the dataset
+  adapters are done.
 - Runs must fit a T4 and survive disconnects. Long runs need a person to reopen
   the notebook; a run left overnight may stop and wait.
 - Results depend on which GPU Colab hands out (usually a T4); the run logs
   record it. Latency is never measured on Colab, only on the M1 through the
   harness, so the edge numbers are unaffected.
-- Data on Drive is private to the user's Google account. Nothing new is
-  committed.
+- Data on Drive is private to my Google account. Nothing new is committed.
 
 ## Alternatives considered
 
@@ -59,12 +57,12 @@ Train on Colab's free tier. Everything that matters lives outside the session:
 
 ## Amendment, 2026-11-26: Explorer takes over
 
-Colab's free GPU quota ran out on the first evening, 14 epochs into E1a, with
-"insufficient quota" and no stated time to reset. The Explorer smoke test then
-worked: an interactive job got a V100 (32 GB) within a minute. Training moves to
-Explorer, which costs nothing, has 8 h jobs on the `gpu` partition (T4 up to
-H200) and no idle timeout. The rules above still hold: the logic stays in
-`src/minifsd/train`, runs resume from checkpoints, and latency is measured only
-on the M1. Only the shell changes: `scripts/explorer/setup.sh` and a generic
-Slurm script, `scripts/explorer/train.sbatch`. Data goes to scratch with rsync
-instead of Drive. Colab stays as the fallback.
+Colab's free GPU quota ran out on the first evening, 14 epochs into the first
+YOLO26n run, with "insufficient quota" and no stated time to reset. The Explorer
+smoke test then worked: an interactive job got a V100 (32 GB) within a minute.
+Training moves to Explorer, which costs nothing, has 8 h jobs on the `gpu`
+partition (T4 up to H200) and no idle timeout. The rules above still hold: the
+logic stays in `src/minifsd/train`, runs resume from checkpoints, and latency is
+measured only on the M1. Only the shell changes: `scripts/explorer/setup.sh` and
+a generic Slurm script, `scripts/explorer/train.sbatch`. Data goes to scratch
+with rsync instead of Drive. Colab stays as the fallback.

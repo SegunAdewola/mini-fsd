@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-11-21
-- Plan step: R8
 
 ## Context
 
@@ -30,4 +29,4 @@ same building layout the simulator uses, so the map and the world match exactly.
 
 - **AMCL with a simulated laser.** Adds a LiDAR the design rules out.
 - **Visual odometry or visual SLAM.** Real CV work, but large, and it would pull
-  time away from the perception experiments the course grades.
+  time away from the perception experiments.

@@ -2,13 +2,12 @@
 
 - Status: Accepted
 - Date: 2026-11-21
-- Plan step: 0.5
 
 ## Context
 
 The same logic is needed in four places: the ROS nodes on the M1, the data
 engine that renders training frames, the training and eval scripts on Explorer
-and Colab, and the Dec 15 demo script, which must run without ROS. ROS nodes are
+and Colab, and the photo demo script, which must run without ROS. ROS nodes are
 slow to test: they need a ROS environment, an executor, and topics. Explorer and
 Colab have no ROS at all.
 

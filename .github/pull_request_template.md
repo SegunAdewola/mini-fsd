@@ -4,7 +4,7 @@
 
 ## Why
 
-<!-- The problem or plan step this solves. Link the step, e.g. "Step V1". -->
+<!-- The problem this solves. Link the issue or ADR, if there is one. -->
 
 ## What changed
 
@@ -17,4 +17,4 @@
 - [ ] `pixi run test` passes
 - [ ] `pixi run lint` passes
 - [ ] New behavior has a failing-first test (unit or property)
-- [ ] Plan step checked off; ADR added if a design choice was made
+- [ ] ADR added if a design choice was made

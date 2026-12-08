@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-11-23
-- Plan step: R2
 
 ## Context
 

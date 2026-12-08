@@ -2,14 +2,13 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Plan step: S1
 
 ## Context
 
-The safety monitor (S1) reads the floor mask, not depth, because M4.8 showed
-model depth failing up close: on seed 4 a box came out 23 cm too far and the
-detector lost it. The first design checked that the image pixels showing the
-robot's stopping path were floor.
+The safety monitor reads the floor mask instead of depth, because the first
+closed-loop runs showed model depth failing up close: on seed 4 a box came out
+23 cm too far and the detector lost it. The first design checked that the image
+pixels showing the robot's stopping path were floor.
 
 The robot's camera can't see that path. It sits at the robot's centre, 0.5 m up,
 level, with a 50 degree vertical field of view. Its lowest ray points 25 degrees
@@ -17,8 +16,8 @@ down and meets the floor 1.07 m ahead. The robot's front edge is at 0.2 m, so
 the floor from 0.2 to 1.07 m ahead is never in view. The stopping path at the
 top speed (0.5 m/s, 126 ms perception latency from E6, MPPI's 3 m/s^2 braking,
 0.1 m margin) is about 0.2 to 0.4 m ahead, inside that strip. The same strip
-explains part of seed 4: once the box's bottom edge left the image, M4.5 could
-no longer place the box on the floor.
+explains part of seed 4: once the box's bottom edge left the image, the
+perception pipeline could no longer place the box on the floor.
 
 ## Decision
 
@@ -44,15 +43,16 @@ ROS-free in `minifsd.safety` (ADR 0003).
 ## Consequences
 
 - The robot drives only onto floor it has actually seen. This is the design's
-  first negative-obstacle option, so S4's stairwell openings need no extra
-  logic: a hole is never seen as floor.
-- The robot and the M4.8 baseline don't change, so S3 compares like with like.
-  (Amended 2026-12-04: no longer true. M4.8 ran the models as FP32 on the CPU,
-  about 262 ms a frame, and E6.6 moves the node to the E6 picks run in parallel.
-  S3 reruns M4.8's model condition on the new node as its baseline, and M4.8
-  stays in the report as the slow-perception row.)
+  first negative-obstacle option, so the stairwell openings (ADR 0011) need no
+  extra logic: a hole is never seen as floor.
+- The robot and the first closed-loop baseline don't change, so the monitor's
+  closed-loop test compares like with like. (Amended 2026-12-04: no longer true.
+  The first closed-loop runs used the models as FP32 on the CPU, about 262 ms a
+  frame, and the perception node now runs the E6 picks in parallel. The
+  monitor's test reruns the model condition on the new node as its baseline, and
+  the first runs stay in the report as the slow-perception row.)
 - Anything that enters the blind strip after its floor was seen, a walker
-  stepping in for example, gets through. Fault injection (F2) measures how
+  stepping in for example, gets through. The fault-injection runs measure how
   often, and the report says so.
 - The grid needs the robot's pose with each frame. In the sim that is the true
   pose; a real robot would need odometry good over a few metres.
@@ -67,6 +67,7 @@ ROS-free in `minifsd.safety` (ADR 0003).
   goal, and it still misses whatever enters the strip.
 - **Tilt the camera down about 25 degrees.** The nearest visible floor moves to
   0.42 m, which just covers the stopping path, and the sim's training data
-  already includes that tilt. But the robot changes, so M4.8 would need a rerun
-  with both conditions, and the models would need checking at the new tilt:
-  several machine hours on top of S3's.
+  already includes that tilt. But the robot changes, so the first closed-loop
+  runs would need repeating with both conditions, and the models would need
+  checking at the new tilt: several machine hours on top of the monitor's own
+  runs.

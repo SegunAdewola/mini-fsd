@@ -2,22 +2,20 @@
 
 - Status: Accepted
 - Date: 2026-11-26
-- Plan step: E6
 
 ## Context
 
-The design's "compute budget profiles" (a Must, added after the Nov 10
-discussion) run the robot software in a Docker container with hard CPU and
-memory caps: 6 cores and 8 GB (about an Orin NX), 4 cores and 4 GB with
-perception on 2 threads (about an Orin Nano), and 2 cores and 2 GB (about a
-Raspberry Pi 5).
+The design's "compute budget profiles" (a Must, added after the Nov 10 review)
+run the robot software in a Docker container with hard CPU and memory caps: 6
+cores and 8 GB (about an Orin NX), 4 cores and 4 GB with perception on 2 threads
+(about an Orin Nano), and 2 cores and 2 GB (about a Raspberry Pi 5).
 
-By the end of M4 the stack runs natively under pixi (ADR 0001): MuJoCo,
-RoboStack ROS 2 and Nav2, and the models in ONNX Runtime. None of it runs in
-Docker. On macOS, Docker runs Linux in a VM, so the ROS packages would have to
-be rebuilt for linux-aarch64, the simulator's renderer moved to the VM's
-software OpenGL, and the runtime measured inside a VM. That is days of setup
-with 12 days left and the real photos still to label.
+By now the stack runs natively under pixi (ADR 0001): MuJoCo, RoboStack ROS 2
+and Nav2, and the models in ONNX Runtime. None of it runs in Docker. On macOS,
+Docker runs Linux in a VM, so the ROS packages would have to be rebuilt for
+linux-aarch64, the simulator's renderer moved to the VM's software OpenGL, and
+the runtime measured inside a VM. That is days of setup with 12 days to the
+report and the real photos still to label.
 
 Every latency number so far already runs under a thread cap: the harness sets it
 for numpy, OpenCV, torch and ONNX Runtime (two threads by default), and the
@@ -38,7 +36,7 @@ caps, not containers, and that M1 cores are faster than Jetson or Pi cores.
 - Memory is measured, not enforced: a model that would not fit in 2 GB shows up
   as a number, not as a crash.
 - Other processes (the simulator, RViz) still share the cores. Timing in a quiet
-  session (T4) is what keeps that out of the numbers.
+  session (`scripts/latency.sh`) keeps that out of the numbers.
 
 ## Alternatives considered
 

@@ -2,15 +2,14 @@
 
 - Status: Accepted
 - Date: 2026-12-07
-- Plan step: P5a
 
 ## Context
 
 The real photos are the only check that the models work outside the simulator,
-so the test set has to be used once and only once (P5). Floor 15 is validation,
-and floors 14 and 2 are test. Floor 14 was shot and labelled by 2026-12-07, but
-floor 2 could not be shot until the morning of 2026-12-08, the day the report is
-due.
+so the test set has to be used once and only once. Floor 15 is validation, and
+floors 14 and 2 are test. Floor 14 was shot and labelled by 2026-12-07, but
+floor 2 could not be shot until the morning of 2026-12-08, the day of the report
+deadline.
 
 Waiting for both floors would leave no time to write up the results. Scoring
 floor 14 first and floor 2 later opens two ways to fool myself. I could change
@@ -53,8 +52,8 @@ before the first one is scored.
 ## Alternatives considered
 
 - **Wait and score both floors together.** The cleanest protocol, but floor 2's
-  photos arrive on the due date, which leaves no time to write up any of the
-  real-photo results.
+  photos arrive on the day of the deadline, which leaves no time to write up any
+  of the real-photo results.
 - **Use floor 14 alone.** Simple, but 60 photos from one floor is a small
   sample. Floor 2 adds a second, independent floor.
 - **Treat floor 14 as validation and test on floor 2 only.** This would put the

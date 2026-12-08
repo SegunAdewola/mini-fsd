@@ -2,19 +2,18 @@
 
 - Status: Accepted
 - Date: 2026-12-06
-- Plan step: S4
 
 ## Context
 
-S4 adds drops: openings in the floor, like the stairwell between floors 15 and
-14, left off Nav2's map so that only the camera can find them. S5 counts how
-often the robot drives into one, with and without the safety monitor.
+Drops are openings in the floor, like the stairwell between floors 15 and 14,
+left off Nav2's map so that only the camera can find them. One experiment counts
+how often the robot drives into one, with and without the safety monitor.
 
 The robot can't fall in the sim. It is a planar base (ADR 0002): slide joints
 along x and y and a hinge about z, with no vertical joint, and the floor is a
 plane with its contacts switched off. Making it fall would take a vertical
 joint, gravity and floor contacts, and floor friction would then change every
-speed and closed-loop result measured so far (R3, M4.8, S3).
+speed and closed-loop result measured so far.
 
 ## Decision
 

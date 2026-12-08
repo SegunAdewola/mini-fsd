@@ -1,6 +1,6 @@
 # Real photo protocol
 
-How the real photo set (M2) is taken. Use this on the phone while shooting. The
+How the real photo set is taken. Use this on the phone while shooting. The
 report's method section describes the test set from this page, so if the
 protocol changes, change it here first.
 
@@ -70,9 +70,10 @@ obstacle. Glass leans the other way only to keep the block at 30.
 
 ## Calibration photos
 
-For P2. These need the phone, not the campus, so shoot them at home before or
-after the visit, with exactly the camera settings below (1x lens, 4:3, no zoom).
-Calibration holds only for that lens and zoom.
+For the phone calibration (`tools/calibrate_phone.py`). These need the phone,
+not the campus, so shoot them at home before or after the visit, with exactly
+the camera settings below (1x lens, 4:3, no zoom). Calibration holds only for
+that lens and zoom.
 
 - Print OpenCV's 9 x 6 checkerboard (10 x 7 squares) at 100% scale on letter
   paper. Measure one square with a ruler and write the size on the back.
@@ -96,8 +97,8 @@ come out blurred or nearly the same as another.
 | 14    | Test: same layout as 15, unseen floor                         | 50     |
 | 2     | Test: a layout the models have never seen                     | 50     |
 
-One building only (decided 2026-11-22). Floors 14 and 15 share a layout, so
-floor 2 is the test of an unseen layout; NYUv2 test covers unseen buildings.
+One building only. Floors 14 and 15 share a layout, so floor 2 is the test of an
+unseen layout; NYUv2 test covers unseen buildings.
 
 Once the test photos are copied over, nobody looks at model results on them
 until the final run.
@@ -131,7 +132,7 @@ automatically later; they are then deleted.
 
 ## Camera settings
 
-The same for every photo, and for the checkerboard calibration photos (V4).
+The same for every photo, and for the checkerboard calibration photos.
 Calibration only holds for one lens at one zoom.
 
 - Main 1x lens only. No 0.5x ultrawide, no zoom.
@@ -145,7 +146,7 @@ Calibration only holds for one lens at one zoom.
 
 - At 20 in: about level, like the robot's camera. A slight tilt down is fine.
 - At 59 in: tilt down 0 to 25 degrees, so the floor fills roughly the bottom
-  third of the frame. This matches the tilt range the sim trains on (D1).
+  third of the frame. This matches the tilt range the sim trains on.
 - Keep the horizon level with the level indicator; tilt sideways no more than
   about 5 degrees.
 - Floor should show in almost every photo. Floor segmentation is the main thing
@@ -178,7 +179,7 @@ floor, which would drive a robot over the edge.
 
 ## People
 
-People are part of the test now: the robot has to detect them as obstacles. Take
+People are part of the test: the robot has to detect them as obstacles. Take
 about 12 photos per floor with people in them, on top of the shot list above.
 Twelve, not eight: floor 15 is validation, so person recall on the test set
 rests on floors 14 and 2 alone, and eight a floor gave only about 30 person

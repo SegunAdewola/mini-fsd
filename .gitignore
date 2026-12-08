@@ -41,7 +41,7 @@ CLAUDE.md
 # OS junk
 .DS_Store
 
-# Paper PDFs (see docs/papers.md) and downloaded Vale style packages
+# Paper PDFs and downloaded Vale style packages
 /papers/
 .vale/styles/
 
@@ -54,7 +54,7 @@ CLAUDE.md
 uv.lock
 .venv/
 
-# The report PDF changes on every build; commit the final one at M6 with
+# The report PDF changes on every build; commit the final one with
 # git add -f docs/report/main.pdf.
 /docs/report/main.pdf
 # LaTeX build leftovers (latexmk, or tectonic with --keep-logs).
@@ -63,5 +63,5 @@ uv.lock
 /docs/report/*.fls
 /docs/report/*.log
 # Figures built from dataset images (NYUv2, sim renders) stay out of the
-# public repo (CLAUDE.md); tools/report_*.py rebuild them.
+# public repo; tools/report_*.py rebuild them.
 /docs/report/figures/e2-overlays.pdf

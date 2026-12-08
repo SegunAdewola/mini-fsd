@@ -1,7 +1,7 @@
 # Labelling guide
 
-A one-page reference for labelling the real photos with `tools/label_real.py`
-(plan steps P3 and P4). Floor 15 first, then floor 14.
+A one-page reference for labelling the real photos with `tools/label_real.py`.
+Floor 15 first, then floor 14.
 
 ```shell
 pixi run -e cv python tools/label_real.py data/real/raw/floor-15
