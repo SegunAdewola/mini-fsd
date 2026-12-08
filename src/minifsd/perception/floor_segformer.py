@@ -1,11 +1,11 @@
-"""SegFormer-B0 floor segmentation, trained on v9 (E2a).
+"""SegFormer-B0 floor segmentation, trained on sim dataset v9.
 
 Two classes: 0 not floor, 1 floor. The model sees every image at the sim
 camera's size, 320 x 240, as it was trained; its logits come out at a
 quarter of that and are scaled back to the photo's own size here.
 
 Pre- and postprocessing are numpy and OpenCV, as in depth_anything, so the
-ONNX deployment (E6) reuses them without transformers. torch and
+ONNX deployment reuses them without transformers. torch and
 transformers are imported inside FloorSegformer, so the rest of this module
 loads in the core env.
 """

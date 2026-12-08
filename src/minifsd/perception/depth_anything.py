@@ -1,8 +1,8 @@
-"""Depth Anything V2 Small, used zero-shot (V5).
+"""Depth Anything V2 Small, used zero-shot.
 
 The model outputs relative disparity; minifsd.eval.depth_align turns it into
 metres. Preprocessing is written here with OpenCV rather than taken from
-transformers' image processor: the ONNX deployment (E6) needs the same steps
+transformers' image processor: the ONNX deployment needs the same steps
 without transformers, and one copy of them keeps evaluation and deployment in
 step. It follows the original Depth Anything V2 code: resize so the short
 side is at least 518 px with both sides multiples of 14 (the ViT patch size),
@@ -36,7 +36,7 @@ def preprocess(rgb: np.ndarray, short_side: int = SHORT_SIDE) -> np.ndarray:
     Args:
         rgb: (H, W, 3) uint8.
         short_side: Target for the shorter side, a positive multiple of 14.
-            Smaller is faster; fewer patches means less compute (E6).
+            Smaller is faster; fewer patches means less compute.
 
     Returns:
         (1, 3, h, w) float32, normalised, with min(h, w) >= short_side and

@@ -1,8 +1,8 @@
-"""Exported detectors run with ONNX Runtime (E1, ADR 0008).
+"""Exported detectors run with ONNX Runtime (ADR 0008).
 
 Detectors are trained on Colab and exported to ONNX; on the M1 they run
 here, with no training library loaded. That keeps Ultralytics' code off the
-M1 and times both E1 detectors in the same runtime.
+M1 and times YOLO26n and RF-DETR in the same runtime.
 
 Input: the photo letterboxed into a size x size square (scaled to fit, then
 padded with grey 114 around the short side, centred), RGB, scaled to 0..1:
@@ -10,13 +10,13 @@ what Ultralytics trains with.
 
 Output: an end-to-end export, which needs no non-maximum suppression: one
 (1, N, 6) tensor, each row x1, y1, x2, y2 in letterboxed pixels, a score
-and a class index into minifsd.data.boxes.CATEGORIES. YOLO26 exports this
-way by default; the first real export confirms it. It didn't (2026-11-26):
-E1a's export kept YOLO's raw head, (1, 4 + C, N) columns of centre x,
-centre y, width, height and per-class scores, which needs non-maximum
-suppression. yolo_detections reads either layout, told apart by shape.
+and a class index into minifsd.data.boxes.CATEGORIES. YOLO26 is meant to
+export this way by default, but our export kept YOLO's raw head instead:
+(1, 4 + C, N) columns of centre x, centre y, width, height and per-class
+scores, which needs non-maximum suppression. yolo_detections reads either
+layout, told apart by shape.
 
-RF-DETR (E1b) differs, as read from rfdetr 1.12.1's own export code: the
+RF-DETR differs, as read from rfdetr 1.12.1's own export code: the
 photo is stretched to the square (no letterbox), bilinear, ImageNet
 normalised; the outputs are "dets" (1, Q, 4), boxes as centre x, centre y,
 width and height in fractions of the input, and "labels" (1, Q, C),

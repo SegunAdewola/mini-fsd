@@ -1,4 +1,4 @@
-"""CenterNet-style box targets and decoding for HydraNet-lite (H1, E4).
+"""CenterNet-style box targets and decoding for HydraNet-lite.
 
 A detector with no anchors and no non-maximum suppression (Zhou et al.,
 "Objects as Points", 2019): each object is the peak of a heatmap at its box
@@ -10,7 +10,7 @@ upsampled twice, so a 238 x 322 input gives 34 x 46 cells. Sizes are in
 cells, offsets in fractions of a cell, boxes in input pixels.
 
 numpy and scipy only, so the targets are built in the data loader and the
-decoding runs anywhere, including after ONNX export (E6).
+decoding runs anywhere, including after ONNX export.
 """
 
 import dataclasses

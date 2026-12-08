@@ -1,9 +1,9 @@
-"""Trains a floor head on frozen DINOv2 ViT-S/14 features (E2b).
+"""Trains a floor head on frozen DINOv2 ViT-S/14 features.
 
     python -m minifsd.train.dino --train /content/data/v9/train
-        --val /content/data/v9/val --run-dir /content/drive/MyDrive/run
+        --val /content/data/v9/val --run-dir $RUNS/dino
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $RUNS is any output folder)
 
 The loop, checkpoints and resume are minifsd.train.floor's; the model is
 minifsd.perception.floor_dino. Only the head trains (6,146 weights), so
@@ -26,7 +26,7 @@ from minifsd.train import floor
 
 @dataclasses.dataclass(frozen=True)
 class Config(floor.Config):
-    """The E2b run."""
+    """Defaults for the DINOv2 floor head."""
 
     pretrained: str | None = floor_dino.BACKBONE
     epochs: int = 10

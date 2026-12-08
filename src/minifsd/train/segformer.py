@@ -1,9 +1,9 @@
-"""Trains SegFormer-B0 for floor segmentation on v9 (E2a).
+"""Trains SegFormer-B0 for floor segmentation on v9.
 
     python -m minifsd.train.segformer --train /content/data/v9/train
-        --val /content/data/v9/val --run-dir /content/drive/MyDrive/run
+        --val /content/data/v9/val --run-dir $RUNS/segformer
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $RUNS is any output folder)
 
 The loop, checkpoints and resume are minifsd.train.floor's. best/ is a
 Hugging Face save_pretrained folder that FloorSegformer loads.
@@ -34,7 +34,7 @@ FloorDataset = floor.FloorDataset
 
 @dataclasses.dataclass(frozen=True)
 class Config(floor.Config):
-    """The E2a run."""
+    """Defaults for SegFormer-B0."""
 
     pretrained: str | None = PRETRAINED
     epochs: int = 20
@@ -101,7 +101,7 @@ RECIPE = floor.Recipe(
 
 
 def train(config: Config) -> None:
-    """Runs (or resumes) the E2a training."""
+    """Runs (or resumes) training."""
     floor.train(config, RECIPE)
 
 

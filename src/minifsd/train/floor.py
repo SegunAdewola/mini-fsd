@@ -1,8 +1,8 @@
-"""The floor segmentation training loop, shared by E2a and E2b.
+"""The floor segmentation training loop for SegFormer and DINOv2.
 
 Each model supplies a Recipe: how to build it, which weights train, how to
 turn an image into its input, and how to save it. The loop is the same for
-all, so the models differ only in what E2 compares.
+all, so the models differ only in the parts being compared.
 
 Made to survive Colab dropping the session (ADR 0007). After every epoch it
 writes, inside run_dir:
@@ -13,7 +13,7 @@ writes, inside run_dir:
   recipe; the harness loads it.
 - log.jsonl: one line per epoch: loss, val IoU, seconds, device.
 
-Train and val may each be several folders (S5f: v10 and the drops pack).
+Train and val may each be several folders (e.g. v10 and the drops pack).
 Train joins them. Val pools them for the best model, total intersection
 over total union, and logs each folder's IoU too.
 

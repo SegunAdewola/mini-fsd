@@ -1,11 +1,12 @@
-"""HydraNet-lite: one frozen DINOv2-S, three heads (H3, E4).
+"""HydraNet-lite: one frozen DINOv2-S, three heads.
 
-E4 asks the design's "Tesla question": do separate specialist models beat
-one shared backbone with a head per task, and how much latency does sharing
-save? The backbone is E2's winner, DINOv2-S, frozen, run once per image.
+It answers the design's "Tesla question" (docs/design.md): do separate
+specialist models beat one shared backbone with a head per task, and how
+much latency does sharing save? The backbone is DINOv2-S, the best of the
+floor backbones, frozen and run once per image.
 
     patch tokens of the last 4 blocks, concatenated: (B, 1536, 17, 23)
-    |- floor: batch norm, 1 x 1 conv -> 2 classes            (E2b's probe)
+    |- floor: batch norm, 1 x 1 conv -> 2 classes     (floor_dino's probe)
     '- neck: batch norm, 1 x 1 conv to 256, upsample x2 to stride 7 (34 x 46),
        3 x 3 conv
        |- depth: 1 x 1 conv -> log depth

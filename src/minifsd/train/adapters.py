@@ -1,4 +1,4 @@
-"""Our datasets in the layouts the trainers expect (T3).
+"""Our datasets in the layouts the trainers expect.
 
     pixi run python -m minifsd.train.adapters yolo --out /content/yolo
         --train v9=data/v9/train coco=data/coco-people/train

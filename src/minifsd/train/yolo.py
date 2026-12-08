@@ -1,10 +1,10 @@
-"""Fine-tunes YOLO26n on v10 plus COCO people, on Colab (E1a).
+"""Fine-tunes YOLO26n on v10 plus COCO people, on Colab.
 
-    python -m minifsd.train.yolo --run-dir /content/drive/MyDrive/run
+    python -m minifsd.train.yolo --run-dir $RUNS/yolo
         --train v10=/content/data/v10/train coco=/content/data/coco-people/train
         --val v10=/content/data/v10/val coco=/content/data/coco-people/val
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $RUNS is any output folder)
 
 ultralytics is AGPL-3.0 and is installed on Colab only (ADR 0008); it is
 imported inside train(), so the rest of minifsd never loads it. Our part:
@@ -19,7 +19,7 @@ imported inside train(), so the rest of minifsd never loads it. Our part:
 
 Images go in at 320 px, the sim camera's width: the latency budget is tight,
 and real photos are shrunk to the camera's size anyway. COCO images have
-doors and room signs nobody labeled; the first run accepts that (E1a).
+doors and room signs nobody labeled; training accepts that.
 """
 
 import argparse

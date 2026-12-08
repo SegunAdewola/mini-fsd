@@ -1,10 +1,10 @@
-"""Depth image to obstacle points in the robot frame (R10).
+"""Depth image to obstacle points in the robot frame.
 
-The perception stub: the camera's depth becomes a point cloud that Nav2's
-local costmap marks as obstacles. Points near the floor are dropped (the
-floor is not an obstacle), and so are points above the robot's reach and
-beyond a range where depth stops being trustworthy. In M4 the input becomes
-the model's depth instead of the sim's ground truth; this code stays.
+The camera's depth becomes a point cloud that Nav2's local costmap marks
+as obstacles. Points near the floor are dropped (the floor is not an
+obstacle), and so are points above the robot's reach and beyond a range
+where depth stops being trustworthy. The input may be the
+sim's ground-truth depth or the model's metric depth; the code is the same.
 """
 
 import numpy as np

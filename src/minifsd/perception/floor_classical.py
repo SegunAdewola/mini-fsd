@@ -1,6 +1,6 @@
 """Classical floor segmentation: flood fill from the bottom centre.
 
-The baseline that every learned floor model in E2 has to beat. It needs no
+The baseline that every learned floor model has to beat. It needs no
 training, so it has no sim-to-real gap, and it runs in a few milliseconds.
 
 How it works, in order:

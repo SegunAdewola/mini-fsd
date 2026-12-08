@@ -1,9 +1,10 @@
-"""Trains HydraNet-lite's heads on v10 and COCO people together (H4, E4).
+"""Trains HydraNet-lite's heads on v10 and COCO people together.
 
-    python -m minifsd.train.hydra --run-dir /scratch/$USER/mini-fsd/runs/e4
+    python -m minifsd.train.hydra --run-dir $RUNS/hydra
         --train $D/v10/train $D/coco-people/train --val $D/v10/val
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $D is the data folder, $RUNS any
+output folder)
 
 A source with a meta.jsonl is a sim split: every image labels floor, depth
 and all four box classes. Any other source is a COCO-style folder: boxes
@@ -49,7 +50,7 @@ Item = dict[str, torch.Tensor]
 
 @dataclasses.dataclass(frozen=True)
 class Config:
-    """One E4 run."""
+    """One training run's settings."""
 
     train: Sequence[pathlib.Path]
     val: Sequence[pathlib.Path]
@@ -73,7 +74,7 @@ def _read(path: pathlib.Path, flags: int) -> np.ndarray:
 
 
 def flip(item: Item) -> Item:
-    """The item mirrored left to right, its box targets exactly so.
+    """The item mirrored left to right, box targets included.
 
     The input is 46 cells wide (322 / 7), so a centre in cell c moves to
     cell 45 - c, and its offset within the cell x to 1 - x.
@@ -224,7 +225,7 @@ def _to(batch: Item, device: str) -> Item:
 
 
 def train(config: Config) -> None:
-    """Runs (or resumes) E4 training until config.epochs are done."""
+    """Runs (or resumes) training until config.epochs are done."""
     device = floor.device_of(config.device)
     cuda = device == "cuda"
     config.run_dir.mkdir(parents=True, exist_ok=True)

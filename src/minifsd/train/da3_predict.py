@@ -1,13 +1,13 @@
-"""Depth Anything 3 Small, zero-shot, on Colab (E3a).
+"""Depth Anything 3 Small, zero-shot, on Colab.
 
     /content/da3env/bin/python -m minifsd.train.da3_predict
-        --images /content/da3-inputs --out /content/drive/MyDrive/da3.npz
+        --images /content/da3-inputs --out $RUNS/da3.npz
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $RUNS is any output folder)
 
 DA3's package pins numpy<2 and loads 3D and video tools on import, so it
-lives in its own virtual environment on Colab, never in ours (decided
-2026-11-25). This module runs inside that environment: it reads the images
+lives in its own virtual environment on Colab, apart from the project's.
+This module runs inside that environment: it reads the images
 that minifsd.eval.precomputed exported, runs DA3-Small on each (one view,
 no camera given), and saves the depth maps, resized to each image's size,
 in one .npz keyed by file name. The harness then scores them on the M1

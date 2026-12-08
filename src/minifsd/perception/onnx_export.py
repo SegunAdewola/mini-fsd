@@ -1,12 +1,12 @@
-"""Exports the picked floor and depth models to ONNX (M4.4, cv env only).
+"""Exports the picked floor and depth models to ONNX (cv env only).
 
     python -m minifsd.perception.onnx_export KIND SOURCE OUT
 
 KIND is floor or depth (SOURCE is the trained model's folder) or int8
-(SOURCE is an FP32 .onnx file, E6.1); OUT is the .onnx file to write, e.g.
+(SOURCE is an FP32 .onnx file); OUT is the .onnx file to write, e.g.
 floor data/models/floor-dinov2-s-v10 data/models/floor-dinov2-s-v10.onnx.
 
-Each graph is fixed-size pixels in, logits out: the input is exactly what
+Each graph takes fixed-size pixels and returns logits. The input is what
 the torch wrapper's preprocess makes, and everything after the logits
 (upsampling, thresholds) stays in numpy, in minifsd.perception.onnx_models.
 A fixed size keeps the graph simple and is all the camera needs.
@@ -63,7 +63,7 @@ def export_floor(
         folder: The saved model.
         out: The .onnx file to write.
         size: Input (height, width), multiples of the 14 px patch. Smaller
-            means fewer patches and less time (E6.5); DINOv2 stretches its
+            means fewer patches and less time; DINOv2 stretches its
             position embeddings to the grid, and the head reads each patch
             on its own, so no retraining is needed to run.
 
@@ -91,7 +91,7 @@ def export_depth(folder: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
 
 
 def quantize(fp32: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
-    """Writes an INT8 copy of an ONNX model (E6.1).
+    """Writes an INT8 copy of an ONNX model.
 
     Dynamic quantization: weights stored as 8-bit integers, activations
     scaled on the fly at run time, so it needs no calibration images. It

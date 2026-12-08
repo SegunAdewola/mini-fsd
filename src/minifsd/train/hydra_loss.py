@@ -1,16 +1,18 @@
-"""Losses for HydraNet-lite: one per head, each with its own mask (H2, E4).
+"""Losses for HydraNet-lite: one per head, each with its own mask.
 
 Training mixes v10 frames, which have every label, with COCO photos, which
-have boxes only, and only for some classes. So every loss takes a mask of
-what each image actually labels, and an image adds nothing for a task or a
-class it doesn't label:
+have boxes only, and only for some classes. Every loss takes a mask of what
+each image labels, and an image adds nothing for a task or a class it
+doesn't label:
 
 - Heatmaps: CenterNet's focal loss (Zhou et al., 2019), normalised by the
   number of object centres. A per-image, per-class mask lets COCO images
   leave door and room sign out: their doors are unlabeled, not absent, so
-  they must not be learned as background (the problem E1's detectors have).
+  they must not be learned as background (the problem the YOLO and RF-DETR
+  detectors have).
 - Box size and centre offset: L1 at object centres only.
-- Floor: cross-entropy on logits scaled up to the label's size, as in E2.
+- Floor: cross-entropy on logits scaled up to the label's size, as in
+  minifsd.train.floor.
 - Depth: the scale-invariant log loss of Eigen et al. (2014) with
   lambda = 1, the variance of the log error. A global scale costs nothing:
   the harness fits scale, and a phone's camera isn't the sim's.

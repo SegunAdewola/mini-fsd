@@ -1,9 +1,9 @@
-"""Metric depth from a relative model, scaled on the floor each frame (M4.2).
+"""Metric depth from a relative model, scaled on the floor each frame.
 
 The depth student outputs disparity right only up to a scale and shift,
-1 / depth = s * d + t (minifsd.eval.depth_align). E3 fitted s and t once
-over many images, and that global fit left AbsRel near 0.24 because the
-scale drifts from frame to frame; it also comes from NYUv2, not the sim.
+1 / depth = s * d + t (minifsd.eval.depth_align). The depth evaluation
+fitted s and t once, over many NYUv2 images. That global fit left AbsRel
+near 0.24 because the scale drifts from frame to frame.
 
 The floor gives every frame its own fit. The camera's height and pitch fix
 the depth of each floor pixel by geometry alone (minifsd.geometry.ground),
@@ -13,7 +13,7 @@ pixels finds this frame's s and t, which then apply to the whole image.
 Two cases fall back to a fixed fit: too little floor in view (facing a wall
 up close), and a fit whose scale isn't positive. A wrong floor mask, say a
 counter marked as floor, can pull the fit that way, and a negative scale
-would put near things far away (the E3b sign lesson).
+would put near things far away.
 """
 
 import dataclasses

@@ -1,10 +1,10 @@
-"""Fine-tunes RF-DETR Nano on v10 plus COCO people, on Colab (E1b).
+"""Fine-tunes RF-DETR Nano on v10 plus COCO people, on Colab.
 
-    python -m minifsd.train.rf_detr --run-dir /content/drive/MyDrive/run
+    python -m minifsd.train.rf_detr --run-dir $RUNS/rf-detr
         --train v10=/content/data/v10/train coco=/content/data/coco-people/train
         --val v10=/content/data/v10/val coco=/content/data/coco-people/val
 
-(one command, wrapped here to fit)
+(one command, wrapped here to fit; $RUNS is any output folder)
 
 rfdetr (Apache-2.0, pinned in the notebook) is installed on Colab only and
 imported inside train(). Our part, as for YOLO (minifsd.train.yolo):
@@ -17,7 +17,7 @@ imported inside train(). Our part, as for YOLO (minifsd.train.yolo):
    every epoch; if one is there, resume from it (ADR 0007).
 3. Export the best checkpoint to ONNX beside it, for the harness.
 
-Input is 320 px, as for YOLO26n, so E1 compares the two at the same size
+Input is 320 px, as for YOLO26n, so the two detectors are compared at one size
 (Nano's own default is 384; any multiple of 32 works).
 """
 

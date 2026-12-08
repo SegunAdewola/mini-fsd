@@ -1,10 +1,10 @@
-"""The floor and depth models through ONNX Runtime, without torch (M4.4).
+"""The floor and depth models through ONNX Runtime, without torch.
 
-The ROS env has ONNX Runtime but no torch (M4.3), so the perception node
+The ROS env has ONNX Runtime but no torch, so the perception node
 runs the picked models from files that minifsd.perception.onnx_export wrote
 in the cv env. Each class has the same predict() as its torch twin
-(floor_dino.FloorDino, depth_student.DepthStudent), and the M4.4 tests check
-that the outputs agree.
+(floor_dino.FloorDino, depth_student.DepthStudent), and
+tests/perception/test_onnx_models.py checks that the outputs agree.
 
 onnxruntime is imported inside the session helper, so this module loads in
 any env, and never imports torch.
@@ -20,7 +20,7 @@ import numpy as np
 from minifsd.perception import depth_student, floor_segformer
 
 # CoreML's newer model format, free to use the GPU and the Neural Engine,
-# which compute in FP16 (E6.2).
+# which compute in FP16.
 COREML_OPTIONS = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
 
 
@@ -54,7 +54,7 @@ def session(
             op CoreML can't run.
         cache: With coreml, a folder to keep CoreML's compiled model in
             (see coreml_cache). Compiling the floor model takes about 2
-            minutes; a kept compile loads in about 17 s (E6.6).
+            minutes; a kept compile loads in about 17 s.
     """
     import onnxruntime
 
@@ -73,7 +73,7 @@ def session(
 
 
 class OnnxFloor:
-    """The DINOv2 floor model (E2b) from its ONNX export."""
+    """The DINOv2 floor model from its ONNX export."""
 
     def __init__(
         self,
@@ -97,7 +97,7 @@ class OnnxFloor:
 
     def _preprocess(self, rgb: np.ndarray) -> np.ndarray:
         # floor_dino.preprocess, at the size the graph was exported for. It
-        # can't be imported here (floor_dino needs torch); the M4.4 test
+        # can't be imported here (floor_dino needs torch); a test
         # holds the two to the same logits.
         h, w = rgb.shape[:2]
         shrink = h > self._height or w > self._width
@@ -120,7 +120,7 @@ class OnnxFloor:
 
 
 class OnnxDepth:
-    """The distilled depth student (E3b) from its ONNX export."""
+    """The distilled depth student from its ONNX export."""
 
     def __init__(
         self,

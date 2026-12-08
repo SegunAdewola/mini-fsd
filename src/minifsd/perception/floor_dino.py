@@ -1,8 +1,8 @@
-"""Frozen DINOv2 ViT-S/14 features with a light floor head (E2b).
+"""Frozen DINOv2 ViT-S/14 features with a light floor head.
 
-E2b asks whether a foundation model's features, left as they are, carry
-across the sim-to-real gap better than a network fine-tuned end to end on
-sim (E2a). So the backbone never trains; only the head does.
+The question is whether a foundation model's features, left as they are,
+carry across the sim-to-real gap better than a network fine-tuned end to
+end on sim (floor_segformer). The backbone never trains; only the head does.
 
 The head is the DINOv2 paper's linear segmentation probe, multi-layer
 version: the patch tokens of the last four blocks, each through the
@@ -10,8 +10,8 @@ backbone's final layer norm, concatenated (4 x 384 channels), then batch
 norm and a 1 x 1 convolution to two classes. Logits come out on the 14 px
 patch grid and are scaled up to the photo's size, as for SegFormer.
 
-DINOv3 ViT-S/16 was the plan's first choice; its weights are gated, so
-DINOv2 (open) stands in, and the report says so.
+DINOv3 ViT-S/16 was the first choice, but its weights are gated, so the
+open DINOv2 stands in.
 
 Unlike floor_segformer this module imports torch at load: the model class
 needs it. The harness imports it only when this candidate is asked for.

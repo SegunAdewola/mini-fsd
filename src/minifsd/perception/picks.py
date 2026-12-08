@@ -1,14 +1,14 @@
-"""The models the robot runs, and how (E6.6).
+"""The models the robot runs, and how.
 
 Variants of the same three models (floor, depth, boxes):
 
-    picked        E6's picks at 2 threads (E6.3, E6.5): CoreML for all
+    picked        The chosen settings, 2 threads each: CoreML for all
                   three, the floor model at a 196 px short side, run at the
                   same time.
-    picked-drops  picked, with the floor model retrained with openings
-                  (S5f). An ablation for S5c only; picked stays the pick.
-    fp32          M4.8's closed loop: FP32 on the CPU, the floor model at
-                  full size, one after another.
+    picked-drops  picked, with the floor model retrained with openings.
+                  For an ablation only; picked stays the pick.
+    fp32          The first closed-loop setup: FP32 on the CPU, the floor
+                  model at full size, one after another.
 
 perception_node and minifsd.eval.stack both build their Pipeline here, so the
 robot and the timings run the same thing.
@@ -20,16 +20,16 @@ import pathlib
 from minifsd.eval import depth_align
 from minifsd.perception import detect_onnx, onnx_models, pipeline
 
-# Files under the models folder: the T5 picks, exported in M4.4 and E6.5.
+# Files under the models folder, as onnx_export writes them.
 FLOOR_MODEL = "floor-dinov2-s-v10.onnx"
 FLOOR_196 = "floor-dinov2-s-v10@196.onnx"
-FLOOR_DROPS_196 = "floor-dinov2-s-v10-drops@196.onnx"  # S5f
+FLOOR_DROPS_196 = "floor-dinov2-s-v10-drops@196.onnx"  # with openings
 DEPTH_MODEL = "depth-student.onnx"
 DETECT_MODEL = "detect-yolo26n/best.onnx"
 # CoreML's compiled models, so a second start takes about 20 s, not about 3
 # minutes (onnx_models.coreml_cache).
 COREML_CACHE = ".coreml-cache"
-# The student's global fit on 300 v10 train frames (M4.6), for frames with
+# The student's global fit on 300 v10 train frames, for frames with
 # too little floor in view: 1 / depth = 0.172 d + 0.543.
 FALLBACK = depth_align.Fit(0.172, 0.543)
 
@@ -82,8 +82,8 @@ def models(
         threads: ONNX Runtime's CPU thread cap per model (ADR 0009).
 
     Returns:
-        (floor, depth, detect), as Pipeline takes them. The demo (M6.2)
-        uses them on their own, since a phone photo has no known camera
+        (floor, depth, detect), as Pipeline takes them. The demo uses
+        them on their own, since a phone photo has no known camera
         height for the pipeline's metric depth.
 
     Raises:
@@ -116,7 +116,7 @@ def build(
         models_dir: The folder holding the exported models.
         name: A key of VARIANTS.
         threads: ONNX Runtime's CPU thread cap per model (ADR 0009).
-        parallel: Overrides the variant's order (E6.6 times both).
+        parallel: Overrides the variant's order (minifsd.eval.stack times both).
 
     Raises:
         ValueError: For an unknown variant.

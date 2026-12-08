@@ -1,4 +1,4 @@
-"""Datasets zipped for Google Drive, and unzipped again on Colab (T2).
+"""Datasets zipped for Google Drive, and unzipped again on Colab.
 
     pixi run python -m minifsd.train.pack --out data/packs
         data/sim/v9 data/coco-people

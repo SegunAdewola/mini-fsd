@@ -1,8 +1,8 @@
-"""E3b: a small depth network, taught by sim depth and by Depth Anything V2.
+"""A small depth network, taught by sim depth and by Depth Anything V2.
 
     python -m minifsd.train.depth_student teach --nyu $D/nyuv2 --out $D/teach
     python -m minifsd.train.depth_student train --sim $D/v10/train
-        --teacher $D/teach --val $D/v10/val --run-dir $R/e3b
+        --teacher $D/teach --val $D/v10/val --run-dir $R/depth-student
 
 (the second command wrapped here to fit)
 
@@ -12,15 +12,16 @@ human depth label on any real one:
 
 - v10 sim frames, whose exact depth becomes the target 1 / depth;
 - NYUv2 train images outside nyuv2-val and nyuv2-fit (harness
-  "nyuv2-teach"), labelled by Depth Anything V2-Small (the E3a pick), the
-  teacher. `teach` runs it once and saves image and disparity pairs.
+  "nyuv2-teach"), labelled by the teacher, Depth Anything V2-Small (the
+  pick of the zero-shot depth comparison). `teach` runs it once and saves
+  image and disparity pairs.
 
 Neither target shares a scale with the other or with metres, so the loss is
 MiDaS's scale-and-shift invariant one: prediction and target are each shifted
 by their median and divided by their mean absolute deviation, then the mean
 absolute error is taken. That keeps disparity's sign; a least-squares align
-did not, and the first student came out inverted (plan log, 2026-11-26). The
-teacher's 495 images are repeated so they make half of each epoch.
+did not, and the first student came out inverted. The teacher's 495
+images are repeated so they make half of each epoch.
 """
 
 import argparse
@@ -43,7 +44,7 @@ from minifsd.perception import depth_student
 from minifsd.train import floor, segformer
 
 TARGET_HEIGHT, TARGET_WIDTH = 240, 320  # every target is resized to this
-TEACHER = "depth-anything/Depth-Anything-V2-Small-hf"  # Hub copy of V5's model
+TEACHER = "depth-anything/Depth-Anything-V2-Small-hf"  # the zero-shot model
 LABELS = {0: "disparity"}
 
 Item = dict[str, torch.Tensor]
@@ -55,7 +56,7 @@ def _normalise(x: torch.Tensor) -> torch.Tensor:
     Both statistics follow a positive scale and any shift of x, so the loss
     can't see them. A negative scale moves the values to the other side of
     the median, so an inverted map stays inverted and is penalised; a
-    least-squares fit would flip it back for free. A flat map becomes zeros.
+    least-squares fit would flip it back unpenalised. A flat map becomes zeros.
     """
     centred = x - x.median()
     return centred / centred.abs().mean().clamp_min(1e-6)
@@ -181,7 +182,7 @@ class SimDepth(torch_data.Dataset[Item]):
 
 @dataclasses.dataclass(frozen=True)
 class Config:
-    """One E3b run."""
+    """One training run's settings."""
 
     sim: Sequence[pathlib.Path]
     teacher: Sequence[pathlib.Path]
@@ -249,7 +250,7 @@ def _loss(model: SegformerForSemanticSegmentation, batch: Item) -> torch.Tensor:
 
 
 def train(config: Config) -> None:
-    """Runs (or resumes) E3b training until config.epochs are done."""
+    """Runs (or resumes) training until config.epochs are done."""
     device = floor.device_of(config.device)
     cuda = device == "cuda"
     config.run_dir.mkdir(parents=True, exist_ok=True)

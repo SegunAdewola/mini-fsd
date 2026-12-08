@@ -1,4 +1,4 @@
-"""One camera frame to obstacle points for the costmap (M4.5).
+"""One camera frame to obstacle points for the costmap.
 
 The robot's perception, without ROS (ADR 0003). Per frame:
 
@@ -117,9 +117,9 @@ class Pipeline:
             detect: RGB to detections in image pixels.
             fallback: Depth scale to use when the floor can't give one.
             min_score: Lowest box score that adds costmap points.
-            parallel: Run the three models at the same time (E6.6), so a
+            parallel: Run the three models at the same time, so a
                 frame takes about as long as the slowest. ONNX Runtime lets
-                go of Python's GIL while a model runs, so the threads really
+                go of Python's GIL while a model runs, so the threads
                 overlap. False runs them one after another.
         """
         self._floor = floor
@@ -164,7 +164,7 @@ class Pipeline:
             rotation: (3, 3) optical frame to base_link (from TF).
             translation: (3,) the camera's position in base_link (from TF).
             adjust: Applied to the metric depth before it becomes points;
-                F1's depth_scale fault goes in here. Box points are placed
+                the depth_scale fault goes in here. Box points are placed
                 on the floor, not by depth, so it doesn't move them.
 
         Returns:

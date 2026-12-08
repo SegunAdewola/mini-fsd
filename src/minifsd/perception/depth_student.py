@@ -1,10 +1,11 @@
-"""E3b's small depth network at run time: SegFormer-B0 at 160 x 120.
+"""The distilled depth student at run time: SegFormer-B0 at 160 x 120.
 
 One output channel, relative disparity: larger is closer, and the scale is
 fitted later, as for the zero-shot teachers (minifsd.eval.depth_align). The
-input is a quarter of E2a's pixels, to aim at the 50 ms budget; depth for
-the costmap doesn't need the full image. Preprocessing is floor_segformer's
-normalisation at this smaller size, so the ONNX path (E6) can share it.
+input is a quarter of the floor SegFormer's pixels, to aim at the 50 ms
+budget; depth for the costmap doesn't need the full image. Preprocessing
+is floor_segformer's normalisation at this smaller size, so the ONNX path
+can share it.
 
 torch and transformers are imported inside DepthStudent, so the rest of
 this module loads in the core env.
