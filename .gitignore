@@ -34,9 +34,14 @@ wandb/
 # Campus floor plans and digital twin geometry (not public without the campus's OK)
 /private/
 
-# Agent config (CLAUDE.md, skills, hooks): kept local and private
+# Personal notes and editor-assistant config, kept local
 CLAUDE.md
 .claude/
+/docs/implementation-plan.md
+/docs/study-guide/
+/docs/papers.md
+/docs/demo.md
+/docs/proposal/pitch-notes.md
 
 # OS junk
 .DS_Store
