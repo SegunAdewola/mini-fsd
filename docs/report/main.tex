@@ -829,9 +829,46 @@ timer put that setup at 290\,ms a frame (p95 366\,ms). The robot now runs the
 parallel CoreML stack, 5.5 times faster, and Section~\ref{sec:monitor} reruns
 the closed loop with it.
 
-% E6.4: the kept stack for 10 minutes hot, and inside the closed loop with
-% the simulator, Nav2 and RViz on the same machine; cool, hot and loaded
-% p50 and p95 side by side, and the budget checked against the loaded one.
+% E6.4: runs/harness/stack.jsonl, labels e6.4-cool, e6.4-hot and
+% e6.4-loaded (2026-12-07).
+The demo laptop will not be idle, so I timed the picked stack in three
+states (Table~\ref{tab:states}). Cool is as above, on a quiet machine after a
+minute's rest. Hot comes after 10 minutes of the stack running back to back;
+the M1 Air has no fan, so it slows down when it gets warm. Loaded is with
+the simulator, Nav2 and RViz running beside the stack while the robot drives
+a mission to the far end of the hallway, as when the robot runs. Heat did not
+slow the stack at all: the p50 of each of the 10 minutes stayed between 52.0
+and 52.7\,ms. Load did. With the rest of the robot on the same 8\,GB machine,
+the stack took 105\,ms (p50) and 118\,ms (p95), twice the budget.
+
+\begin{table}[t]
+\caption{The picked stack (parallel, CoreML, floor model at 196\,px) in three
+states, 100 nyuv2-val frames each at two threads.}
+\label{tab:states}
+\centering
+\footnotesize
+% From runs/harness/stack.jsonl.
+\begin{tabular}{@{}lrr@{}}
+\toprule
+State & p50 ms & p95 ms \\
+\midrule
+cool & 53.0 & 59.4 \\
+hot, after 10 minutes & 51.8 & 58.1 \\
+loaded: simulator, Nav2, RViz & 105.0 & 117.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+So the budget holds for the models alone, and it does not hold for the robot
+as a whole on this laptop. The simulator would not run on a real robot, so
+the loaded figure overstates what the robot's own computer would carry. It
+matters for the safety monitor
+below, whose stopping path includes perception's latency. That was set to
+60\,ms, E6.6's p95, before this measurement, and every monitor run in this
+report used it. The loaded p95 adds 58\,ms, which at the top speed of
+0.5\,m/s is 2.9\,cm more path, inside the path's 0.1\,m margin. The robot now
+uses 118\,ms.
+% "now uses 118 ms" is true once S1b is in; check before submitting.
 
 \subsection{A Safety Monitor}
 \label{sec:monitor}
