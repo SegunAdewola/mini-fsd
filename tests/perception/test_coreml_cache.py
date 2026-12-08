@@ -7,12 +7,21 @@ path would silently run the old compile. The folder is named after a hash of
 the file's contents instead.
 """
 
+import importlib.util
 import pathlib
 from typing import Any
 
 import pytest
 
 from minifsd.perception import onnx_models
+
+# The session tests patch onnxruntime, which the core env (CI's) lacks; the
+# default and cv envs have it. A mark, not importorskip, as in
+# test_onnx_models.py, so the hash test above still runs everywhere.
+needs_onnxruntime = pytest.mark.skipif(
+    importlib.util.find_spec("onnxruntime") is None,
+    reason="needs onnxruntime (the default or cv env)",
+)
 
 
 def _model(folder: pathlib.Path, name: str, content: bytes) -> pathlib.Path:
@@ -52,6 +61,7 @@ def spy(monkeypatch: pytest.MonkeyPatch) -> type[_Spy]:
     return _Spy
 
 
+@needs_onnxruntime
 def test_a_coreml_session_keeps_its_compile_in_the_cache(
     tmp_path: pathlib.Path, spy: type[_Spy]
 ) -> None:
@@ -65,6 +75,7 @@ def test_a_coreml_session_keeps_its_compile_in_the_cache(
     assert folder.is_dir()
 
 
+@needs_onnxruntime
 def test_without_a_cache_or_without_coreml_nothing_is_kept(
     tmp_path: pathlib.Path, spy: type[_Spy]
 ) -> None:

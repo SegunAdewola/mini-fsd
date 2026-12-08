@@ -1,5 +1,6 @@
 """Tests for minifsd.perception.picks: the models the robot runs (E6.6)."""
 
+import importlib.util
 import pathlib
 
 import pytest
@@ -30,8 +31,10 @@ def test_an_unknown_variant_is_refused() -> None:
 
 
 @pytest.mark.skipif(
-    not (MODELS / picks.FLOOR_MODEL).exists(),
-    reason="needs the exported ONNX models in data/models (M4.4)",
+    not (MODELS / picks.FLOOR_MODEL).exists()
+    or importlib.util.find_spec("onnxruntime") is None,
+    reason="needs the exported ONNX models in data/models (M4.4) and "
+    "onnxruntime (the default or cv env)",
 )
 def test_the_fp32_variant_builds_a_pipeline_that_runs() -> None:
     import numpy as np
