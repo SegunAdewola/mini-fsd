@@ -26,7 +26,7 @@ before the first one is scored.
   every entry already in it as it was. It refuses if a frozen photo changed or a
   photo was added to a frozen floor.
 - The harness scores one floor with `real-test:14` or `real-test:02`.
-- `scripts/real_test.sh` holds the full model list and was committed (7642549)
+- `scripts/real_test.sh` holds the full model list and was committed (2ca75aa)
   before floor 14 was scored. It refuses a floor without a committed manifest,
   and a floor that is already in `runs/harness/real-test.jsonl`. Every result
   row records the commit it ran at.
