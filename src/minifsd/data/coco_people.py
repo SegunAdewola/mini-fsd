@@ -1,4 +1,4 @@
-"""The COCO person subset: what real people look like, for the detector (D10).
+"""The COCO person subset: what real people look like, for the detector.
 
     pixi run python -m minifsd.data.coco_people --split train2017 --n 5000
         --annotations data/coco/annotations/instances_train2017.json
@@ -7,15 +7,14 @@
 (one command, wrapped here to fit)
 
 The sim has no people, and synthetic humans look worse to a detector than
-real photos, so the person class is learned from COCO 2017 (decided
-2026-11-25). This picks images holding at least one person big enough to
-label, and renumbers categories to match the sim's COCO files
-(minifsd.data.boxes.CATEGORIES).
+real photos, so the person class is learned from COCO 2017. This picks
+images holding at least one person big enough to label, and renumbers
+categories to match the sim's COCO files (minifsd.data.boxes.CATEGORIES).
 
 A COCO photo labels only COCO's own categories. Kept as person-only, a
 person beside a chair would teach the detector that a real chair is
-background, the opposite of our "obstacle". So COCO's furniture and floor
-clutter (OBSTACLE_CATEGORIES) are relabeled obstacle (option a, 2026-11-25),
+background, the opposite of our "obstacle". COCO's furniture and floor
+clutter (OBSTACLE_CATEGORIES) are relabeled obstacle,
 which needs instances_*2017.json rather than the person-only files. Doors
 and room signs have no COCO category; training must treat them as unlabeled
 on COCO images, not as background.

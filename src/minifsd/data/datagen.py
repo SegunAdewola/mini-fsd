@@ -1,10 +1,10 @@
-"""The data engine: sim frames with exact floor and depth labels (V7).
+"""The data engine: sim frames with exact floor and depth labels.
 
     pixi run python -m minifsd.data.datagen --split train --plans 100
 
 For each floor plan it samples random collision-free poses, puts the robot
 there (no physics), and renders RGB, depth and the floor mask from the front
-camera. Labels come from the renderer, so they are exact and free.
+camera. Labels are read from the renderer, so they are exact.
 
 Splits are by floor plan: train, val and test draw seeds from disjoint
 ranges, so no layout is in two splits and a model can't score well on val by
@@ -12,12 +12,11 @@ remembering a floor it trained on.
 
 Each plan gets clutter (furniture-sized boxes, minifsd.world.clutter) as
 distractors, and each frame its own camera: from robot height to a handheld
-phone tilted down (D1), with its own field of view (D2). Each plan also
-gets its own floor pattern and colours (D3), and about half get glass room
-fronts (D3b). Lighting varies per plan too (D4), and so does the style
-of the room-number signs (D7). Last, each frame goes
-through camera effects (D5): blur, noise, exposure, gamma and JPEG.
-With --drops, each plan also gets the sim's floor openings (S5d), and a
+phone tilted down, with its own field of view. Each plan also gets its own
+floor pattern and colours, and about half get glass room fronts. Lighting
+varies per plan too, and so does the style of the room-number signs. Last,
+each frame goes through camera effects: blur, noise, exposure, gamma and
+JPEG. With --drops, each plan also gets the sim's floor openings, and a
 share of the frames faces one, so the floor model sees what a hole looks
 like. A hole's pixels are not floor, since only the floor slabs are.
 
@@ -27,7 +26,7 @@ Output, per split folder:
     plan0000042_0007_depth.png  depth, uint16 millimetres (NYUv2/TUM style)
     meta.jsonl                  one line per frame: seed, pose, intrinsics,
                                 look, effects, boxes, openings
-    coco.json                   the boxes as a COCO detection file (D8)
+    coco.json                   the boxes as a COCO detection file
 """
 
 import argparse
@@ -53,14 +52,14 @@ CLEARANCE = 0.35
 SPLITS = ("train", "val", "test")
 # Floor a pose must see along its heading, in metres beyond where its
 # camera's lowest ray meets the floor. Without it, 7 to 10% of frames faced a
-# wall and showed almost no floor (D6); a tall camera held level only sees
+# wall and showed almost no floor; a tall camera held level only sees
 # floor from 2 to 3 m out. The real photos look along open space, too.
 MIN_CLEAR_AHEAD = 1.0
 YAW_TRIES = 30  # headings tried at one spot before moving to another
-# S5d: a pose that faces an opening has its centre this far beyond where the
+# A pose that faces an opening has its centre this far beyond where the
 # camera's lowest ray meets the floor, in metres, so the hole is in view and
-# between near and far. S4d's diagnostic found the model's answer changes
-# over this range. The heading is off the opening's centre by up to
+# between near and far. A diagnostic run found the floor model's answer
+# changes over this range. The heading is off the opening's centre by up to
 # FACE_JITTER, so the hole isn't always in the middle of the image.
 FACE_DISTANCE = (0.5, 2.5)
 FACE_JITTER = math.radians(15.0)
@@ -70,19 +69,19 @@ FACE_JITTER = math.radians(15.0)
 FACE_TRIES = 300
 # The share of a plan's frames that face an opening, with --drops.
 FACING_SHARE = 0.5
-# D1 camera poses: robot height up to a handheld phone (design: real test
+# Camera poses: robot height up to a handheld phone (design: real test
 # photos at about 0.5 m and 1.5 m), tilted down as a hand holds a phone, and
 # a little roll for an unsteady hand.
 CAMERA_HEIGHT_RANGE = (0.3, 1.6)
 MAX_PITCH = math.radians(25.0)
 MAX_ROLL = math.radians(5.0)
-# D2 lenses, vertical field of view on our 4:3 image. A phone's main camera
+# Lenses, vertical field of view on our 4:3 image. A phone's main camera
 # is about 55 to 65 degrees in 4:3 landscape; the range goes either side so
 # models don't learn one focal length.
 FOVY_RANGE_DEG = (50.0, 75.0)
-# D3 looks. Most plans get muted colours, like real buildings: greys,
+# Looks. Most plans get muted colours, like real buildings: greys,
 # beiges, browns, dull blues. WILD_FRACTION of them get any colour at all,
-# which stops a model from learning "floor is a muted colour" (option c).
+# which stops a model from learning "floor is a muted colour".
 WILD_FRACTION = 0.2
 MUTED_MAX_SATURATION = 0.3  # HSV saturation, 0 grey to 1 pure colour
 FLOOR_PERIOD_RANGE_M = (0.3, 2.0)  # small tiles to big checker squares
@@ -91,18 +90,18 @@ FLOOR_PERIOD_RANGE_M = (0.3, 2.0)  # small tiles to big checker squares
 FLOOR_VALUE_RANGE = (0.15, 0.85)
 WALL_VALUE_RANGE = (0.45, 0.95)
 CEILING_VALUE_RANGE = (0.75, 1.0)
-# D3b: about half the plans have glass room fronts (the campus building has
+# About half the plans have glass room fronts (the campus building has
 # many), and those get glass on a share of their fronts.
 GLASS_PLAN_SHARE = 0.5
 GLASS_SHARE_RANGE = (0.3, 1.0)
-# D4 lighting per plan: from a dim corridor to a bright atrium. Ambient has a
+# Lighting per plan: from a dim corridor to a bright atrium. Ambient has a
 # floor above zero so walls seen side-on never go black. The angled light
 # comes from any compass direction, 20 to 70 degrees below the horizon.
 AMBIENT_RANGE = (0.05, 0.35)
 MAIN_LIGHT_RANGE = (0.3, 0.8)
 SIDE_LIGHT_RANGE = (0.1, 0.5)
 SIDE_LIGHT_ELEVATION_DEG = (20.0, 70.0)
-# D7 sign style per building: dark text on a light plate or light on dark,
+# Sign style per building: dark text on a light plate or light on dark,
 # half each, so the text always stands out (brightness difference at least
 # MIN_SIGN_CONTRAST). Plates follow the same muted or wild colours as walls;
 # text stays near neutral, as on real signs.
@@ -112,9 +111,9 @@ LIGHT_PLATE_VALUE = (0.8, 1.0)
 DARK_PLATE_VALUE = (0.1, 0.35)
 DARK_TEXT_VALUE = (0.0, 0.2)
 LIGHT_TEXT_VALUE = (0.9, 1.0)
-# D8 door frames per building: dark wood to pale paint or metal.
+# Door frames per building: dark wood to pale paint or metal.
 DOOR_FRAME_VALUE_RANGE = (0.15, 0.9)
-# Furniture (D11): surfaces drawn from the floor's own families, so a table
+# Furniture: surfaces drawn from the floor's own families, so a table
 # top can't be told from the floor by its texture alone. In this share of
 # plans the first surface is the floor's exact look (a wooden table on a
 # wooden floor).
@@ -139,14 +138,14 @@ class Frame:
     appearance: mjcf.Appearance = mjcf.DEFAULT_APPEARANCE
     effects: camera_effects.Effects = camera_effects.Effects()
     boxes: tuple[boxes_lib.Box2D, ...] = ()
-    furniture: tuple[str, ...] = ()  # kinds of the plan's clutter (D11)
-    openings: tuple[drops.Rect, ...] = ()  # the plan's floor openings (S5d)
+    furniture: tuple[str, ...] = ()  # kinds of the plan's clutter
+    openings: tuple[drops.Rect, ...] = ()  # the plan's floor openings
 
 
 def with_effects(
     frame: Frame, effects: camera_effects.Effects, rng: np.random.Generator
 ) -> Frame:
-    """The frame as a real camera would have taken it (D5).
+    """The frame as a real camera would have taken it.
 
     Args:
         frame: A clean render.
@@ -169,7 +168,7 @@ def seeds_for(split: str, n: int, first: int = 0) -> list[int]:
         split: "train", "val" or "test".
         n: How many plans.
         first: How many of the split's seeds to skip, so that a later pack
-            (S5e) uses none of the plans an earlier one did.
+            uses none of the plans an earlier one did.
 
     Returns:
         n seeds, none shared with another split.
@@ -324,7 +323,7 @@ def floor_near_edge(cam: sim.CameraSetup) -> float:
 
 
 def sample_cameras(n: int, rng: np.random.Generator) -> list[sim.CameraSetup]:
-    """Random camera setups within the D1 and D2 ranges, uniform in each.
+    """Random camera setups within the pose and lens ranges, uniform in each.
 
     Args:
         n: How many.
@@ -336,7 +335,7 @@ def sample_cameras(n: int, rng: np.random.Generator) -> list[sim.CameraSetup]:
     heights = rng.uniform(*CAMERA_HEIGHT_RANGE, size=n)
     pitches = rng.uniform(0.0, MAX_PITCH, size=n)
     rolls = rng.uniform(-MAX_ROLL, MAX_ROLL, size=n)
-    fovys = rng.uniform(*FOVY_RANGE_DEG, size=n)  # drawn last: D1 unchanged
+    fovys = rng.uniform(*FOVY_RANGE_DEG, size=n)  # last: old seeds keep poses
     return [
         sim.CameraSetup(float(h), float(p), float(r), float(f))
         for h, p, r, f in zip(heights, pitches, rolls, fovys, strict=True)
@@ -367,7 +366,7 @@ def sample_appearances(
         glass = 0.0
         if rng.random() < GLASS_PLAN_SHARE:
             glass = float(rng.uniform(*GLASS_SHARE_RANGE))
-        # Lighting is drawn last, so the D3 looks above are unchanged.
+        # Lighting is drawn after the colours, so older seeds keep them.
         azimuth = rng.uniform(0.0, 2 * math.pi)
         down = math.radians(rng.uniform(*SIDE_LIGHT_ELEVATION_DEG))
         side_dir = (
@@ -378,11 +377,11 @@ def sample_appearances(
         ambient = float(rng.uniform(*AMBIENT_RANGE))
         main_light = float(rng.uniform(*MAIN_LIGHT_RANGE))
         side_light = float(rng.uniform(*SIDE_LIGHT_RANGE))
-        # Drawn last, so the D3 to D4 values above are unchanged.
+        # Drawn after the lighting, so older seeds keep the values above.
         sign_rgb, sign_text_rgb, sign_font, sign_word = _sign_style(rng, wild)
-        door_frame = _colour(rng, False, DOOR_FRAME_VALUE_RANGE)  # D8
-        # D11: from a spawned child generator, which doesn't advance rng,
-        # so every look this function gave before D11 comes out the same.
+        door_frame = _colour(rng, False, DOOR_FRAME_VALUE_RANGE)
+        # Furniture uses a spawned child generator, which doesn't advance
+        # rng, so every look drawn before furniture existed is unchanged.
         (sub,) = rng.spawn(1)
         lookalike = bool(sub.random() < FLOOR_LOOKALIKE_SHARE)
         surfaces = []
@@ -518,7 +517,7 @@ def render_frames(
         cameras: One camera pose per robot pose; None for the robot's own
             camera throughout.
         appearance: The plan's look, the same for all its frames.
-        openings: Holes cut in the floor (S4a), lined as pits (S4d).
+        openings: Holes cut in the floor, lined as pits.
 
     Yields:
         The frames, in pose order.
@@ -690,7 +689,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--first-plan",
         type=int,
         default=0,
-        help="skip the split's first K seeds (a later pack, S5e)",
+        help="skip the split's first K seeds, for a later pack",
     )
     parser.add_argument("--frames-per-plan", type=int, default=20)
     parser.add_argument(
@@ -699,13 +698,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--furniture",
         action="store_true",
-        help="tables, desks and textured boxes (D11) instead of plain boxes",
+        help="tables, desks and textured boxes instead of plain boxes",
     )
     parser.add_argument(
         "--drops",
         type=int,
         default=0,
-        help="floor openings per plan (S5d), as the sim's drops:=N",
+        help="floor openings per plan, as the sim's drops:=N",
     )
     parser.add_argument(
         "--facing",

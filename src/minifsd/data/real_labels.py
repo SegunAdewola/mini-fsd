@@ -1,4 +1,4 @@
-"""The real-photo labelling tool's logic, without the window or SAM (P3).
+"""The real-photo labelling tool's logic, without the window or SAM.
 
 tools/label_real.py shows each photo, sends the clicks to SAM 2.1 for the
 floor mask and lets boxes be dragged by hand. Everything here is the part
@@ -12,8 +12,8 @@ Labels sit next to each photo, so a session can stop and resume anywhere:
     IMG_0001.floor.png    binary, the photo's size, 255 on the floor
     IMG_0001.boxes.json   {"width", "height", "boxes": [Box2D fields]}
 
-P5 gathers the boxes into one COCO file with minifsd.data.boxes.to_coco,
-the format of D8's sim boxes.
+minifsd.data.real gathers the boxes into one COCO file with
+minifsd.data.boxes.to_coco, the same format as the sim's boxes.
 """
 
 import dataclasses

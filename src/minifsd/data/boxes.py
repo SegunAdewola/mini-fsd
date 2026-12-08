@@ -1,4 +1,4 @@
-"""2D object boxes from a label image, and the COCO file that holds them (D8).
+"""2D object boxes from a label image, and the COCO file that holds them.
 
 The renderer says which geom every pixel shows. Each geom that is part of a
 labelled object (a box of clutter, a door, a room sign) maps to a category
@@ -6,7 +6,7 @@ and an instance; an instance's box is the tight extent of its visible
 pixels. That is a modal box, the visible part only, as COCO draws them.
 
 The person category is listed so that the category ids match the COCO
-person subset (D10); sim frames have no people.
+person subset; sim frames have no people.
 """
 
 import dataclasses

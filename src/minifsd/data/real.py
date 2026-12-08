@@ -1,18 +1,18 @@
-"""The real-photo split, frozen by hash (P5).
+"""The real-photo split, frozen by hash.
 
     pixi run python -m minifsd.data.real
 
-The labelled photos sit in one folder per floor, as the P3 tool left them:
+The labelled photos sit in one folder per floor, as the labeller left them:
 
     raw/floor-15/PXL_....jpg   validation: models are picked on these
     raw/floor-14/PXL_....jpg   test, used once for the final numbers
-    raw/floor-02/PXL_....jpg   test, if labelled before the report
+    raw/floor-02/PXL_....jpg   test, a second test floor
 
 freeze() lists every labelled photo with its SHA-256. The manifest is
 committed, so the test set can't change unseen: load() refuses a test photo
 that isn't in it, one whose bytes changed, and one that went missing.
 
-Floors are frozen as they are labelled (P5a): floor 14 is scored before floor
+Floors are frozen as they are labelled: floor 14 is scored before floor
 2 is shot. refreeze() keeps every frozen entry as it was, adds only floors the
 manifest doesn't have, and refuses if a frozen floor changed in any way.
 load(floor="14") scores one test floor, so a floor still being labelled

@@ -1,4 +1,4 @@
-"""What a real camera does to a picture, applied to sim renders (D5).
+"""What a real camera does to a picture, applied to sim renders.
 
 MuJoCo renders are perfectly sharp, clean and exposed. Phone photos are not:
 the lens defocuses, a moving hand smears, the sensor adds noise, auto
