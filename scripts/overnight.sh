@@ -24,12 +24,14 @@ readonly LOOP="runs/closed_loop"
 readonly REAL_VAL_OUT="runs/harness/real-val.jsonl"
 # Floor models and detectors on floor 15 (real-val), for the Real Photos
 # table: the floor baseline, the two v10 retrains, DINOv2 at the robot's
-# 196 px too, and E1's two detectors on the hand-drawn boxes.
+# 196 px too, and E1's two detectors on the hand-drawn boxes. The 196 px
+# model is the ONNX one the robot runs through CoreML; the PyTorch candidate
+# floor-dinov2-s-v10 has a fixed 322 x 238 input and refuses --input-size.
 readonly REAL_VAL_RUNS="
 floor-classical
 floor-segformer-b0-v10
 floor-dinov2-s-v10
-floor-dinov2-s-v10 --input-size 196
+floor-dinov2-s-v10-coreml --input-size 196
 detect-yolo26n
 detect-rfdetr-nano
 "
