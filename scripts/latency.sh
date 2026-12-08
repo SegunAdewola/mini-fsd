@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Times every report candidate in one cool session (T4, E1, E3, E4).
+# Times every report candidate in one cool session.
 #
 # The fanless M1 slows down as it heats, and background work skews p50, so
 # the report takes latency only from runs/harness/latency.jsonl (see
@@ -10,8 +10,8 @@
 #
 # Usage, from the repo root, plugged in, with other apps closed:
 #   bash scripts/latency.sh          the report's candidates, 2 threads
-#   bash scripts/latency.sh e6       E6.3: each ONNX variant at 1, 2, 4 threads
-#   bash scripts/latency.sh e6-size  E6.5: the CoreML floor model at each size
+#   bash scripts/latency.sh e6       each ONNX variant at 1, 2, 4 threads
+#   bash scripts/latency.sh e6-size  the CoreML floor model at each size
 # About 30, 75 and 10 minutes. COOL_SECONDS and MAX_LOAD override the defaults.
 
 set -euo pipefail
@@ -42,7 +42,7 @@ hydra-detect ${SIM}
 hydra-all ${NYU}
 "
 
-# E6.3: the picked models as ONNX FP32, INT8 and CoreML (E6.2), each at
+# The picked models as ONNX FP32, INT8 and CoreML, each at
 # every thread cap (ADR 0009). Accuracy comes from the same runs.
 readonly E6_RUNS="
 floor-dinov2-s-v10-onnx ${NYU}
@@ -57,9 +57,9 @@ detect-yolo26n-coreml ${SIM}
 "
 readonly E6_THREADS="1 2 4"
 
-# E6.5: the CoreML floor model at full size and at each smaller input (the
+# The CoreML floor model at full size and at each smaller input (the
 # input's short side). CoreML's time doesn't change with the thread cap
-# (E6.3), so 2 threads only.
+# (see the e6 set), so 2 threads only.
 readonly E6_SIZES="full 196 168 126"
 
 # Prints one "candidate dataset threads [size]" line per run in the named

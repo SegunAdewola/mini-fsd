@@ -1,6 +1,6 @@
 """Scores a floor segmenter on a dataset: IoU and latency.
 
-Run the classical baseline on NYUv2 (V3):
+Run the classical baseline on NYUv2:
 
     pixi run python -m minifsd.eval.floor --split train   # for tuning
     pixi run python -m minifsd.eval.floor --split test    # once, to report

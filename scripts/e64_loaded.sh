@@ -3,13 +3,13 @@
 # though it is defined above them, as in overnight.sh. A false positive.
 # shellcheck disable=SC2218
 #
-# E6.4 loaded: the perception stack's latency while the demo's other load
-# runs beside it. That load is the sim, Nav2 driving a mission and RViz, as
-# when the robot runs. The launch uses perception:=truth, so the robot's own
-# perception node doesn't run the models a second time; the timed stack
-# (minifsd.eval.stack, as for cool and hot) stands in for it. No screen
-# recording: at the demo the clips are played, not recorded (decided
-# 2026-12-07), and recording would add load the robot never has.
+# Loaded latency: the perception stack's time per frame while the demo's
+# other load runs beside it. That load is the sim, Nav2 driving a mission
+# and RViz, as when the robot runs. The launch uses perception:=truth, so
+# the robot's own perception node doesn't run the models a second time; the
+# timed stack (minifsd.eval.stack, as for cool and hot) stands in for it.
+# The screen isn't recorded: at the demo the clips are played back, and
+# recording would add load the robot never has.
 #
 # Usage, from the repo root, plugged in, other apps closed:
 #   bash scripts/e64_loaded.sh

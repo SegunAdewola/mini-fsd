@@ -1,4 +1,4 @@
-"""Labels real photos: floor masks with SAM 2.1, boxes by hand (P3, P4).
+"""Labels real photos: floor masks with SAM 2.1, boxes by hand.
 
     pixi run -e cv python tools/label_real.py data/real/raw/floor-15
 

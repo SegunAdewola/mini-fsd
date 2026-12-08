@@ -6,7 +6,7 @@ depth) that is right only up to an unknown scale s and shift t:
 finds s and t. This is the standard zero-shot protocol (MiDaS, Depth
 Anything): fitting in disparity space matches what the model predicts.
 
-Two ways to use it, which V5 reports side by side:
+Two ways to use it, which the depth results report side by side:
 - Per image, on that image's own ground truth (fit). This is an oracle: no
   robot has ground truth at run time, so it is an upper bound.
 - Once, pooled over training images (fit_many), then applied unchanged to

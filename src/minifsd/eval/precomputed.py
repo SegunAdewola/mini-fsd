@@ -1,4 +1,4 @@
-"""Models run elsewhere, scored here with the same metrics (E3a).
+"""Models run elsewhere, scored here with the same metrics.
 
     pixi run python -m minifsd.eval.precomputed --out data/da3-inputs
         --datasets nyuv2-test nyuv2-fit nyuv2-val sim:data/sim/v9/val
@@ -6,8 +6,7 @@
 (one command, wrapped here to fit)
 
 Depth Anything 3's package pins numpy<2 and loads 3D and video tools on
-import, so it can't share our environments (decided 2026-11-25: run it on
-Colab only). The trip:
+import, so it can't share our environments and runs on Colab only. The trip:
 
 1. export: write every image the harness would hand a depth model, exactly
    as it would (NYUv2's Eigen crop included), named by a hash of its pixels.

@@ -1,4 +1,4 @@
-"""Calibrates the phone from its checkerboard photos (P2).
+"""Calibrates the phone from its checkerboard photos.
 
     pixi run python tools/calibrate_phone.py data/real/raw/calibration
         --square-mm 22 --out data/real/calibration.json   (one line)
@@ -8,7 +8,7 @@ with minifsd.geometry.camera, and checks the result two ways: the fit's own
 error, and photos held back from the fit (camera.holdout_errors), both under
 1 px. The EXIF focal length is printed for comparison only: the calibrated
 one comes out about 7% longer, probably because the Pixel crops each photo
-after correcting its lens (decided 2026-12-05). Exits 1 if a check fails.
+after correcting its lens. Exits 1 if a check fails.
 """
 
 import argparse

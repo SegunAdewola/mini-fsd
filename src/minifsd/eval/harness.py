@@ -3,7 +3,7 @@ r"""The experiment harness: any candidate on any dataset, scored the same way.
     pixi run -e cv python -m minifsd.eval.harness \\
         --candidate depth-anything-v2-small --dataset nyuv2-test --threads 2
 
-Every E1 to E6 number goes through here, so all candidates share the same
+Every experiment number goes through here, so all candidates share the same
 data, metrics, latency measurement and compute budget (design, "Protocol").
 It reports accuracy, p50 and p95 latency and the process's peak memory, and
 appends one JSON line per run to runs/harness/results.jsonl with the git
@@ -50,32 +50,32 @@ THREAD_ENV_VARS = (
     "MKL_NUM_THREADS",
 )
 NYU = pathlib.Path("data/nyuv2")
-# The real photos (P5): floor 15 is real-val, floors 14 and 2 real-test,
+# The real photos: floor 15 is real-val, floors 14 and 2 real-test,
 # which loads only photos the committed manifest vouches for.
 REAL = pathlib.Path("data/real/raw")
 REAL_MANIFEST = pathlib.Path("docs/real-photo-manifest.json")
-FIT_IMAGES = 100  # train images for depth's global scale and shift (V5)
-# NYUv2 train images held out for picking models (E2, E3): NYUv2 test stays
+FIT_IMAGES = 100  # train images for depth's global scale and shift
+# NYUv2 train images held out for picking models: NYUv2 test stays
 # clean for the final numbers. Never trained on, and never in the fit sample.
 VAL_IMAGES = 200
 # Trained floor models: each in MODELS/<candidate name>, copied from a run's
 # best/ folder on Drive, so a v9 model and its v10 retrain sit side by side.
 MODELS = pathlib.Path("data/models")
-# E1a's ONNX export (ADR 0008), copied from the run's weights/ on Drive.
+# YOLO26n's ONNX export (ADR 0008), copied from the run's weights/ on Drive.
 YOLO_ONNX = pathlib.Path("data/models/detect-yolo26n/best.onnx")
-# E6: the picked models as ONNX files in MODELS (onnx_export), FP32 and the
-# INT8 versions of E6.1. YOLO's INT8 file sits next to its FP32 one.
+# The picked models as ONNX files in MODELS (onnx_export), FP32 and INT8.
+# YOLO's INT8 file sits next to its FP32 one.
 FLOOR_ONNX = "floor-dinov2-s-v10.onnx"
 FLOOR_INT8 = "floor-dinov2-s-v10-int8.onnx"
-FLOOR_DROPS_ONNX = "floor-dinov2-s-v10-drops.onnx"  # S5f: trained with drops
+FLOOR_DROPS_ONNX = "floor-dinov2-s-v10-drops.onnx"  # trained with drops
 DEPTH_ONNX = "depth-student.onnx"
 DEPTH_INT8 = "depth-student-int8.onnx"
 YOLO_INT8 = YOLO_ONNX.with_name("best-int8.onnx")
-# E1b's ONNX export, copied from the run folder on Drive.
+# RF-DETR Nano's ONNX export, copied from the run folder on Drive.
 RFDETR_ONNX = pathlib.Path("data/models/detect-rfdetr-nano/rfdetr-nano.onnx")
-# E3a: DA3-Small's depth maps, made on Colab (minifsd.train.da3_predict).
+# DA3-Small's depth maps, made on Colab (minifsd.train.da3_predict).
 DA3_PREDICTIONS = pathlib.Path("data/models/da3-small-predictions.npz")
-# E4's HydraNet, a run's best/ folder copied to MODELS/HYDRA_DIR.
+# The HydraNet, a run's best/ folder copied to MODELS/HYDRA_DIR.
 HYDRA_DIR = "hydranet"
 
 
@@ -89,7 +89,7 @@ class Candidate:
     name: str
     task: Task
     predict: Callable[[np.ndarray], Any]
-    # False for predictions made elsewhere (E3a: DA3 on Colab), whose
+    # False for predictions made elsewhere (DA3 on Colab), whose
     # latency here would only time a lookup; none is logged for them.
     timed: bool = True
 
@@ -247,7 +247,7 @@ class CocoSample:
 
 
 def _load_coco(folder: pathlib.Path, limit: int | None) -> Iterator[CocoSample]:
-    """Streams a folder holding coco.json and its images (D8, D10)."""
+    """Streams a folder holding coco.json and its images."""
     import cv2
 
     coco = json.loads((folder / "coco.json").read_text())
@@ -399,7 +399,7 @@ def _detect_yolo(
 
 
 def sized(file: str, input_size: int) -> str:
-    """The file of a floor model exported at a smaller input (E6.5).
+    """The file of a floor model exported at a smaller input.
 
     floor-dinov2-s-v10.onnx at a 168 px short side is
     floor-dinov2-s-v10@168.onnx, made with onnx_export's --size.
@@ -489,8 +489,8 @@ def _depth_student(
     return Candidate("depth-student", "depth", model.predict)
 
 
-# E6: (candidate base name, task, FP32 file, INT8 file or None) in MODELS.
-# S5f's model has no INT8 export, so it gets no -int8 candidate.
+# (candidate base name, task, FP32 file, INT8 file or None) in MODELS.
+# The drops-trained floor model has no INT8 export, so no -int8 candidate.
 ONNX_MODELS: tuple[tuple[str, Task, str, str | None], ...] = (
     ("floor-dinov2-s-v10", "floor", FLOOR_ONNX, FLOOR_INT8),
     ("floor-dinov2-s-v10-drops", "floor", FLOOR_DROPS_ONNX, None),
@@ -498,13 +498,13 @@ ONNX_MODELS: tuple[tuple[str, Task, str, str | None], ...] = (
 )
 
 # Name -> factory. Factories import their libraries, so the harness loads
-# only the one being tested. M3 adds the trained models here.
+# only the one being tested.
 # Factories take (device, threads, input_size); input_size is the model's
 # input short side, or None for its default.
 CANDIDATES: dict[str, Callable[[str, int, int | None], Candidate]] = {
     "floor-classical": _floor_classical,
     "depth-anything-v2-small": _depth_anything,
-    # E2a and E2b on v9, and E2c's retrains on v10 (D12).
+    # Both floor models on v9, and their retrains on v10.
     **{
         name: functools.partial(_floor_segformer, name=name)
         for name in ("floor-segformer-b0", "floor-segformer-b0-v10")
@@ -516,8 +516,8 @@ CANDIDATES: dict[str, Callable[[str, int, int | None], Candidate]] = {
     "detect-yolo26n": _detect_yolo,
     "detect-rfdetr-nano": _detect_rfdetr,
     "depth-da3-small": _depth_da3,
-    "depth-student": _depth_student,  # E3b
-    # E4: one HydraNet scored per task, and hydra-all, which runs every
+    "depth-student": _depth_student,  # the distilled depth network
+    # One HydraNet scored per task, and hydra-all, which runs every
     # head (returning the floor mask) so its latency is the shared cost.
     "hydra-floor": functools.partial(
         _hydra, name="hydra-floor", heads=("floor",), task="floor"
@@ -534,7 +534,7 @@ CANDIDATES: dict[str, Callable[[str, int, int | None], Candidate]] = {
         heads=("floor", "depth", "detect"),
         task="floor",
     ),
-    # E6.2: each picked model as ONNX FP32 and INT8 on the CPU, and FP32
+    # Each picked model as ONNX FP32 and INT8 on the CPU, and FP32
     # through CoreML (it has no integer products, and computes in FP16).
     **{
         f"{base}-{variant}": functools.partial(
@@ -586,10 +586,10 @@ def nyuv2_indices(name: str, splits: dict[str, list[int]]) -> list[int]:
     Args:
         name: "nyuv2-train" or "nyuv2-test", the official splits;
             "nyuv2-fit", the fixed sample of FIT_IMAGES train images for
-            depth's global scale and shift (V5); or "nyuv2-val", VAL_IMAGES
+            depth's global scale and shift; or "nyuv2-val", VAL_IMAGES
             other train images for picking models; or "nyuv2-teach", the
-            train images in neither, which E3b learns from with the
-            teacher's labels.
+            train images in neither, which the depth student learns from
+            with the teacher's labels.
         splits: From nyuv2.load_split.
 
     Raises:
@@ -599,7 +599,7 @@ def nyuv2_indices(name: str, splits: dict[str, list[int]]) -> list[int]:
         return list(splits[name.removeprefix("nyuv2-")])
     if name not in ("nyuv2-fit", "nyuv2-val", "nyuv2-teach"):
         raise ValueError(f"unknown dataset {name!r}")
-    rng = np.random.default_rng(0)  # the same fit sample as V5
+    rng = np.random.default_rng(0)  # seed 0: the same fit sample every time
     fit = sorted(
         int(i) for i in rng.choice(splits["train"], FIT_IMAGES, replace=False)
     )

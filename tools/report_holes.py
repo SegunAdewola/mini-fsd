@@ -1,16 +1,15 @@
-"""How much of an opening each floor model calls floor, by distance (S5f).
+"""How much of an opening each floor model calls floor, by distance.
 
     pixi run -e cv python tools/report_holes.py
     pixi run -e cv python tools/report_holes.py \
         --plot docs/report/figures/holes.pdf
 
-The S4d diagnostic as a tool, so v10's floor model and S5f's (trained with
-openings) are measured the same way. Seed 0's hallway, as in the drops
-figure (tools/report_drops.py), with its openings and clutter. The robot
-faces the opening across its path from DISTANCES metres before its near
-edge, on its own camera. At each distance the frame is rendered with and
-without the openings: the hole's pixels are those that are floor without
-them and not floor with them (as in the S5d test).
+It measures v10's floor model and its retrain with openings the same way.
+Seed 0's hallway, as in the drops figure (tools/report_drops.py), with its
+openings and clutter. The robot faces the opening across its path from
+DISTANCES metres before its near edge, on its own camera. At each distance
+the frame is rendered with and without the openings: the hole's pixels are
+those that are floor without them and not floor with them.
 
 Per model and distance it prints two shares:
 

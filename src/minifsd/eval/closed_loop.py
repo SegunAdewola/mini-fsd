@@ -1,4 +1,4 @@
-"""The closed-loop experiment's records and table (M4.8, S3).
+"""The closed-loop experiment's records and table.
 
 The same missions run with the sim's exact depth (truth) and with the
 camera models (model). Each mission records how it ended, how long it took
@@ -6,15 +6,15 @@ and how many times the robot bumped into something. A bump is the start of
 a run of contact, so one long scrape along a wall is one collision, not one
 per tick (Bumps).
 
-S3 adds the safety monitor (S2): a mission records whether it ran and how
-many times it stopped the robot, and the table gives monitored runs their
-own row. Records written before S3 load with the monitor off.
+With the safety monitor on, a mission also records how many times it
+stopped the robot, and the table gives monitored runs their own row.
+Records from before the monitor existed load with the monitor off.
 
-S4b adds drops: a mission ends early with outcome "fell" once the robot
-falls into a floor opening (ADR 0011), and records it in falls. Records
-written before S4b load with no falls.
+In a world with drops, a mission ends early with outcome "fell" once the
+robot falls into a floor opening (ADR 0011), and records it in falls.
+Records from before drops existed load with no falls.
 
-S5b records where each mission started and how many drops the world had,
+A mission also records where it started and how many drops the world had,
 so is_exposed can tell which missions' routes passed an opening.
 
 The ROS side (tools/closed_loop.py) runs the missions and appends one
@@ -64,12 +64,12 @@ class Mission:
         outcome: One of OUTCOMES.
         seconds: Sim time from sending the mission to its end.
         collisions: Bumps during the mission.
-        monitor: Whether the safety monitor ran (S3).
+        monitor: Whether the safety monitor ran.
         stops: Times the monitor stopped the robot (Gate's count).
-        fault: The perception fault injected for the run (F2), or "none".
-        falls: Falls into a floor opening, 0 or 1 (S4b).
+        fault: The perception fault injected for the run, or "none".
+        falls: Falls into a floor opening, 0 or 1.
         drops: Openings in the world (nav.launch.py drops:=N).
-        start_x: Where the mission started, from odom; None before S5b.
+        start_x: Where the mission started, from odom; None in older records.
         start_y: The same, y.
     """
 
@@ -79,12 +79,12 @@ class Mission:
     outcome: str
     seconds: float
     collisions: int
-    # Defaults, so M4.8's records, written without them, still load.
+    # Defaults, so records written before these fields existed still load.
     monitor: bool = False
     stops: int = 0
-    fault: str = "none"  # S3's records predate it
-    falls: int = 0  # F2's records predate it
-    drops: int = 0  # S4b's records predate these three
+    fault: str = "none"  # the safety-monitor runs predate it
+    falls: int = 0  # the perception-fault runs predate it
+    drops: int = 0  # the first drops runs predate these three
     start_x: float | None = None
     start_y: float | None = None
 
@@ -268,7 +268,7 @@ def paired(
 
     Args:
         missions: One run's records.
-        score: Lower is better, e.g. collisions, or falls for S5c.
+        score: Lower is better, e.g. collisions, or falls for the drops runs.
 
     Raises:
         ValueError: If a mission appears twice with the same monitor.

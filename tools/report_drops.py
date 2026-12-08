@@ -1,14 +1,14 @@
-"""Makes the report's drops figure: an opening before and after S4d.
+"""Makes the report's drops figure: an opening before and after its shaft.
 
     pixi run python tools/report_drops.py
 
-Seed 0's hallway, the robot 1.07 m from the near edge of the opening across
-its path, so the whole opening is in view. Top row: the opening as S4a drew
-it, a flat, evenly lit lower floor with no shaft (rebuilt here by putting
-the old colour back and leaving the shaft walls out). Bottom row: S4d's pit.
-Columns: the render, then the picked floor model's mask. Blue is floor
-found, orange is floor called where there is none (inside the opening, for
-the most part), as in the E2 figure.
+Seed 0's hallway, the robot 1.07 m from the near edge of the opening across its
+path, so the whole opening is in view. Top row: the opening as first built, a
+flat, evenly lit lower floor with no shaft (rebuilt here by putting the old
+colour back and leaving the shaft walls out). Bottom row: the pit with its shaft
+walls. Columns: the render, then the picked floor model's mask. Blue is floor
+found, orange is floor called where there is none (inside the opening, for the
+most part), as in the floor-failure figure.
 """
 
 import pathlib
@@ -39,7 +39,7 @@ def overlay(rgb: np.ndarray, pred: np.ndarray, truth: np.ndarray) -> np.ndarray:
 
 
 def render(look: str) -> tuple[np.ndarray, np.ndarray]:
-    """RGB and the true floor mask, with the opening drawn as in S4a or S4d."""
+    """RGB and the true floor mask; look "s4a" leaves out the shaft."""
     plan = floor_plan.generate_floor_plan(SEED, rooms_per_side=4)
     world = scene.populate(plan, SEED, clutter=6, people=0, drops=2)
     saved = mjcf.LOWER_FLOOR_RGBA, mjcf._add_shaft

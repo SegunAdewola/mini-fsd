@@ -1,4 +1,4 @@
-"""The whole perception stack's time per frame (E6.6, E6.4).
+"""The whole perception stack's time per frame.
 
     pixi run python -m minifsd.eval.stack --variant picked --label cool
 
@@ -7,9 +7,9 @@ The harness times each model alone; this times the Pipeline the robot runs
 frames shrunk to the robot camera's 320 x 240. With --sequential the picked
 models run one after another, so the two orders can be compared: it shows
 whether models sharing CoreML's GPU and Neural Engine slow each other down.
-E6.4 reuses it with --label cool, hot or loaded. Each run appends a row to
-the log, tagged with the commit as the harness's are. --plot draws one
-label's runs instead (R6.1):
+--label names the machine's state: cool, hot or loaded. Each run appends a
+row to the log, tagged with the commit as the harness's are. --plot draws
+one label's runs instead:
 
     pixi run python -m minifsd.eval.stack --plot docs/report/figures/stack.pdf
 """
@@ -32,7 +32,7 @@ from minifsd.eval import figstyle, harness, report
 from minifsd.geometry import frames
 from minifsd.perception import picks
 
-WIDTH, HEIGHT = 320, 240  # the robot's camera (R2)
+WIDTH, HEIGHT = 320, 240  # the robot's camera
 K = frames.intrinsics_from_fovy(WIDTH, HEIGHT, 50.0)
 # Level, 0.5 m up, as on the robot. The pose only steers the geometry, whose
 # cost doesn't depend on it.
@@ -74,7 +74,7 @@ def heat(
 ) -> list[float]:
     """Runs frames back to back for `seconds`; the p50 of each stretch.
 
-    E6.4's hot state: the fanless M1 slows as it warms, so the stack runs
+    The fanless M1 slows as it warms, so for the hot state the stack runs
     without a break first, and the p50 of each `every` seconds shows how
     far it slowed. Frames repeat in order as often as the time allows.
     """
@@ -201,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--heat",
         type=float,
         default=0.0,
-        help="seconds of back-to-back frames before timing (E6.4 hot)",
+        help="seconds of back-to-back frames before timing (hot)",
     )
     args = parser.parse_args(argv)
     if args.plot:

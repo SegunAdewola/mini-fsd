@@ -1,4 +1,4 @@
-"""Detection accuracy: average precision at IoU 0.5, per class and mean (T1).
+"""Detection accuracy: average precision at IoU 0.5, per class and mean.
 
 The design reports detection mAP@0.5 for doors, signs, obstacles and people.
 This is the PASCAL VOC way of computing it, written here rather than adding

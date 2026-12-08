@@ -4,9 +4,10 @@
 # a cut-down copy of wait_until_quiet alone triggers it. A false positive.
 # shellcheck disable=SC2218
 #
-# The overnight batch of 2026-12-06: E6.4 cool and hot, S5c, two repeats of
-# S3, F2, then the floor models and detectors on the real val photos. About 6
-# hours, with nobody at the Mac.
+# The overnight batch: the stack's cool and hot latency, the drops runs, two
+# repeats of the safety-monitor runs, the perception-fault runs, then the
+# floor models and detectors on the real val photos. About 6 hours, with
+# nobody at the Mac.
 #
 # Usage, from the repo root, plugged in, other apps closed:
 #   caffeinate -i bash scripts/overnight.sh 2>&1 | tee runs/overnight.log
@@ -24,7 +25,7 @@ readonly LOOP="runs/closed_loop"
 readonly REAL_VAL_OUT="runs/harness/real-val.jsonl"
 # Floor models and detectors on floor 15 (real-val), for the Real Photos
 # table: the floor baseline, the two v10 retrains, DINOv2 at the robot's
-# 196 px too, and E1's two detectors on the hand-drawn boxes. The 196 px
+# 196 px too, and the two detectors on the hand-drawn boxes. The 196 px
 # model is the ONNX one the robot runs through CoreML; the PyTorch candidate
 # floor-dinov2-s-v10 has a fixed 322 x 238 input and refuses --input-size.
 readonly REAL_VAL_RUNS="
@@ -35,9 +36,9 @@ floor-dinov2-s-v10-coreml --input-size 196
 detect-yolo26n
 detect-rfdetr-nano
 "
-# F2's cells (decided 2026-12-06): each fault on from the start of the run,
-# one depth scale below 1 (false obstacles) and one above (obstacles
-# pushed away), as F1 found.
+# The perception-fault cells: each fault on from the start of the run, and
+# one depth scale below 1 (false obstacles) and one above (obstacles pushed
+# away), as found while building minifsd.faults.
 readonly F2_FAULTS="
 blackout
 delay --fault-delay 0.8
@@ -104,9 +105,10 @@ main() {
   step "E6.4 hot" pixi run python -m minifsd.eval.stack \
     --variant picked --label e6.4-hot --heat 600
 
-  # S5c before the S3 repeats: it is new, while they firm up a number
-  # already in the report, so it shouldn't be the step a short night cuts.
-  # Two openings per floor, the monitor off and on, S3's seeds.
+  # The drops runs go before the monitor repeats. They are new, while the
+  # repeats firm up a number already in the report, so a short night
+  # should cut the repeats. Two openings per floor, the monitor off and
+  # on, the monitor runs' seeds.
   wait_until_quiet
   step "S5c drops" run_closed_loop --monitor off on --drops 2 \
     --out "${LOOP}/s5.jsonl"

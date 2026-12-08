@@ -1,4 +1,4 @@
-"""Results tables and Pareto fronts from the harness log, for the report (T4).
+"""Results tables and Pareto fronts from the harness log, for the report.
 
     pixi run python -m minifsd.eval.report --task floor --metric iou
         --datasets nyuv2-val sim:data/sim/v9/val --latency-from nyuv2-val
@@ -36,7 +36,7 @@ from minifsd.eval import figstyle, harness
 
 MISSING = "—"
 BUDGET_MS = 50.0  # the design's budget for the whole perception stack
-# From the reference palette (dataviz skill): one series, so one hue; text in
+# From a reference palette: one series, so one hue; text in
 # ink colours, never the series colour.
 FRONT_COLOUR = "#2a78d6"
 INK = "#0b0b0b"
@@ -70,7 +70,7 @@ class Line:
 
 
 def _timed(ms: float | None) -> float | None:
-    # The harness logs NaN for an untimed candidate (E3a).
+    # The harness logs NaN for an untimed candidate (DA3, run on Colab).
     return None if ms is None or math.isnan(ms) else ms
 
 

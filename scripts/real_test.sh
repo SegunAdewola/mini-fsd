@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# The real test photos, scored once per floor (P5a). The model list was
-# fixed on 2026-12-07, before any test photo was scored, and is the same
+# The real test photos, scored once per floor. The model list was fixed
+# before any test photo was scored, and is the same
 # for every floor: the real-val list in overnight.sh, plus the floor model
-# trained with openings (S5f) as an ablation.
+# trained with openings as an ablation.
 #
 # Usage, from the repo root, with the floor frozen and the manifest
 # committed:

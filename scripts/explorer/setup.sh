@@ -8,7 +8,7 @@
 #
 # Under /scratch/$USER/mini-fsd it makes:
 #   venv/     training: torch, our package, ultralytics, rfdetr
-#   da3env/   Depth Anything 3 only, which needs numpy<2 (E3a)
+#   da3env/   Depth Anything 3 only, which needs numpy<2
 #   data/     the packs from packs/, unzipped
 #   runs/     training output; logs/ Slurm logs
 # Each step skips what is already there, so it is safe to run again.
@@ -22,8 +22,8 @@ readonly REPO="${ROOT}/repo"
 readonly TORCH_INDEX="https://download.pytorch.org/whl/cu126"
 readonly TRANSFORMERS="transformers==5.24.0" # as in the local cv env
 readonly ULTRALYTICS="ultralytics==8.4.214"  # ADR 0008
-readonly RFDETR="rfdetr[train]==1.12.1"      # E1b
-readonly DA3="depth-anything-3==0.1.1"       # E3a
+readonly RFDETR="rfdetr[train]==1.12.1"
+readonly DA3="depth-anything-3==0.1.1"
 # uv's download cache on scratch, beside the venvs: the torch wheels are
 # gigabytes (home quotas are small), and on one filesystem uv hard-links
 # from the cache instead of copying.

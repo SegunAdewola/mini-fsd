@@ -1,13 +1,13 @@
-"""Makes the report's E2 failure figure: floor overlays on nyuv2-val.
+"""Makes the report's floor-failure figure: floor overlays on nyuv2-val.
 
     pixi run -e cv python tools/report_e2_overlays.py
 
 Rows are three nyuv2-val images where v9-trained SegFormer called raised
-surfaces floor: a kitchen counter, a bed, and shelves over a desk in a room
-with no visible floor (picked while looking at E2a's failures). Columns:
-the photo, then three models. Blue is floor found, orange is floor called
-where there is none, and missed floor is left unshaded; two hues that stay
-apart for colour-blind readers.
+surfaces floor: a kitchen counter, a bed, and shelves over a desk in a room with
+no visible floor (picked while looking at SegFormer's v9 failures). Columns: the
+photo, then three models. Blue is floor found, orange is floor called where
+there is none, and missed floor is left unshaded; two hues that stay apart for
+colour-blind readers.
 """
 
 import pathlib

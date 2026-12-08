@@ -4,9 +4,10 @@
 
 Frames the models trained on, read from the val split as the data engine
 wrote them (no new render). They are picked by rule, not by eye, each for
-one randomization of Table I at its extreme: the lowest camera, the highest,
-the most glass and the dimmest light. Top row: the frame with its labelled
-boxes. Bottom row: the floor mask, tinted blue as in the other figures.
+one of the data engine's randomizations at its extreme: the lowest camera,
+the highest, the most glass and the dimmest light. Top row: the frame with
+its labelled boxes. Bottom row: the floor mask, tinted blue as in the
+other figures.
 """
 
 import json

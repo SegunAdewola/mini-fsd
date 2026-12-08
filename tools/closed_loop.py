@@ -1,11 +1,11 @@
-"""Runs the closed-loop experiment headless (M4.8, S3).
+"""Runs the closed-loop experiment headless.
 
     pixi run python tools/closed_loop.py
     pixi run python tools/closed_loop.py --seeds 0 --rooms 1   # a dry run
 
-S3 adds these flags to the first command:
+The safety-monitor runs add these flags to the first command:
     --conditions model --monitor off on --out runs/closed_loop/s3.jsonl
-F2 adds one perception fault (F1) from the start of each run, for example:
+The perception-fault runs add one fault from the start of each run:
     --conditions model --monitor off on --seeds 0 1 2 --fault delay
     --fault-delay 0.8 --out runs/closed_loop/f2.jsonl
 
@@ -16,16 +16,16 @@ runs/closed_loop/results.jsonl. The robot starts each mission where the last
 one ended. It prints the table at the end; minifsd.eval.closed_loop holds
 the record format, the bump counting and the table.
 
---monitor on starts the safety monitor (S2) too, and each record counts the
+--monitor on starts the safety monitor too, and each record counts the
 times it stopped the robot. It needs the model's floor mask, so truth with
 the monitor is refused: every forward command would be stopped as stale.
 
---drops N cuts N openings in the hallway floor (S4b). A mission ends early,
+--drops N cuts N openings in the hallway floor. A mission ends early,
 with outcome "fell", once the robot falls into one. A fallen robot is held
 for good (ADR 0011), so the launch is stopped and a fresh one runs the rooms
 left; those missions start from the spawn, not the last goal. Each record
 keeps its start pose, and the table is printed a second time for the
-missions whose route passed an opening (S5b).
+missions whose route passed an opening.
 
 A mission ends when the mission node reports succeeded or failed, or after
 TIMEOUT seconds of sim time. Leave the Mac alone while it runs: model mode
@@ -133,7 +133,7 @@ def fault_label(fault: injector.Fault) -> str:
 
 
 def fault_args(fault: injector.Fault) -> str:
-    """nav.launch.py's arguments for the fault (F1's names)."""
+    """nav.launch.py's arguments for the fault."""
     return (
         f" fault:={fault.kind} fault_start:={fault.start:g}"
         f" fault_delay:={fault.delay:g} fault_drop_rate:={fault.drop_rate:g}"
@@ -230,7 +230,7 @@ def run_launch(
         tag += "-" + label.replace(" ", "").replace("%", "pc")
     if drops:
         tag += f"-drops{drops}"
-    if variant != "picked":  # else S5f's rerun would overwrite S5c's logs
+    if variant != "picked":  # else it would overwrite the picked model's logs
         tag += f"-{variant}"
     if part:  # a restart after a fall keeps the earlier log
         tag += f"-part{part}"
@@ -284,24 +284,27 @@ def main(argv: Sequence[str] | None = None) -> None:
         nargs="+",
         default=["off"],
         choices=MONITOR,
-        help="run with the safety monitor off, on, or both (S3)",
+        help="run with the safety monitor off, on, or both",
     )
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument(
-        "--fault", default="none", choices=injector.KINDS, help="F2"
+        "--fault",
+        default="none",
+        choices=injector.KINDS,
+        help="a perception fault to inject (minifsd.faults)",
     )
     parser.add_argument("--fault-start", type=float, default=0.0)
     parser.add_argument("--fault-delay", type=float, default=0.0)
     parser.add_argument("--fault-drop-rate", type=float, default=0.0)
     parser.add_argument("--fault-scale", type=float, default=1.0)
     parser.add_argument(
-        "--drops", type=int, default=0, help="floor openings (S4b)"
+        "--drops", type=int, default=0, help="floor openings in the hallway"
     )
     parser.add_argument(
         "--variant",
         default="picked",
         choices=tuple(picks.VARIANTS),
-        help="the models perception model runs (S5f: picked-drops)",
+        help="which models perception runs (minifsd.perception.picks)",
     )
     args = parser.parse_args(argv)
     fault = injector.Fault(

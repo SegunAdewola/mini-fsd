@@ -2,18 +2,18 @@
 
     pixi run python tools/report_loop.py
 
-S3: the three runs pooled (s3.jsonl, s3-r2.jsonl, s3-r3.jsonl), each run's
-rows on its own to show the spread, and the paired sign test on bumps over
-all three. F2 (f2.jsonl): one row per fault and monitor setting, and the
-paired test on bumps per fault. S5c (s5.jsonl): all missions and the
-exposed ones, and the paired test on falls; the same for S5f's rerun with
-the floor model trained with openings (s5-drops.jsonl). Files not there yet are
+Safety monitor: the three runs pooled (s3.jsonl, s3-r2.jsonl, s3-r3.jsonl), each
+run's rows on its own to show the spread, and the paired sign test on bumps over
+all three. Perception faults (f2.jsonl): one row per fault and monitor setting,
+and the paired test on bumps per fault. Drops (s5.jsonl): all missions and the
+exposed ones, and the paired test on falls; the same for the rerun with the
+floor model trained with openings (s5-drops.jsonl). Files not there yet are
 skipped. The LaTeX rows go into the report's tables as they are.
 
     pixi run python tools/report_loop.py --plot-s3 docs/report/figures/s3.pdf
 
-also draws S3's bumps per mission without and with the monitor, one line
-per run and one for the three pooled.
+also draws the safety-monitor runs' bumps per mission without and with the
+monitor, one line per run and one for the three pooled.
 """
 
 import argparse
@@ -57,17 +57,17 @@ def _test(
 
 
 def s3() -> None:
-    """The three S3 runs: pooled, one by one, and paired."""
+    """The three safety-monitor runs: pooled, one by one, and paired."""
     named = [(name, _load(name)) for name in S3_RUNS]
     named = [(name, run) for name, run in named if run]
     if not named:
         return
     runs = [run for _, run in named]
-    print(f"% S3, {len(runs)} run(s) pooled")
-    _rows([m for run in runs for m in run], "CoreML, 52\\,ms")
+    print(f"% safety monitor, {len(runs)} run(s) pooled")
+    _rows([m for run in runs for m in run], "CoreML, 53\\,ms")
     for name, run in named:
         print(f"% {name}")
-        _rows(run, "CoreML, 52\\,ms")
+        _rows(run, "CoreML, 53\\,ms")
     _test(runs, lambda m: m.collisions, "bumps")
 
 
@@ -80,7 +80,7 @@ def _bumps(missions: Sequence[closed_loop.Mission]) -> tuple[float, float]:
 
 
 def plot_s3(path: pathlib.Path) -> None:
-    """Draws each S3 run's bumps per mission, off and on, and the pool."""
+    """Draws each monitor run's bumps per mission, off and on, and the pool."""
     runs = [_load(name) for name in S3_RUNS]
     runs = [run for run in runs if run]
     series = {f"run {i}": _bumps(run) for i, run in enumerate(runs, 1)}
@@ -100,14 +100,14 @@ def f2() -> None:
     missions = _load("f2.jsonl")
     if not missions:
         return
-    print("% F2")
+    print("% perception faults")
     for fault in dict.fromkeys(m.fault for m in missions):
         mine = [m for m in missions if m.fault == fault]
         _rows(mine, fault)
         _test([mine], lambda m: m.collisions, f"{fault}, bumps")
 
 
-def s5(name: str = "s5.jsonl", what: str = "S5c") -> None:
+def s5(name: str = "s5.jsonl", what: str = "floor openings") -> None:
     """All missions and the exposed ones, then the paired test on falls."""
     missions = _load(name)
     if not missions:
@@ -128,13 +128,15 @@ def main() -> None:
     """Prints every table whose results exist."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
-        "--plot-s3", type=pathlib.Path, help="also draw S3's bumps here"
+        "--plot-s3",
+        type=pathlib.Path,
+        help="also draw the safety-monitor bump chart here",
     )
     args = parser.parse_args()
     s3()
     f2()
     s5()
-    s5("s5-drops.jsonl", "S5f, the floor model trained with openings")
+    s5("s5-drops.jsonl", "floor openings, floor model trained with openings")
     if args.plot_s3:
         plot_s3(args.plot_s3)
 

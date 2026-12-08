@@ -1,6 +1,6 @@
 """Metrics for floor segmentation and monocular depth.
 
-Every experiment table (E1 to E6) rests on these functions, so they are
+Every experiment table rests on these functions, so they are
 tested with both hand-computed cases and Hypothesis properties.
 
 Floor segmentation uses intersection over union (IoU). Depth uses the two

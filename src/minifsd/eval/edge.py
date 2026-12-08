@@ -1,15 +1,15 @@
-"""E6: which variant of each picked model to run, and the stack's latency.
+"""Which variant of each picked model to run, and the stack's latency.
 
     pixi run python -m minifsd.eval.edge --log runs/harness/latency.jsonl
 
-E6.2 made each picked model (floor, depth, boxes) a harness candidate as ONNX
+Each picked model (floor, depth, boxes) is a harness candidate as ONNX
 FP32, INT8 and CoreML, and scripts/latency.sh times them all at 1, 2 and 4
-threads in one cool session (E6.3). The rule (decided in the M5 plan): per
-model and thread cap, run the fastest variant whose metric is at most
+threads in one cool session. The rule, set before any timing, is to run,
+per model and thread cap, the fastest variant whose metric is at most
 TOLERANCE worse than FP32's. The stack's latency at a cap is the sum of the
 picks' p50, checked against the 50 ms budget (report.BUDGET_MS).
 
-E6.5 adds the floor model at smaller inputs (CoreML only, at 2 threads,
+The floor model also runs at smaller inputs (CoreML only, at 2 threads,
 since CoreML ignores the cap) as more variants under the same rule, so the
 smallest size within TOLERANCE wins.
 
@@ -28,12 +28,12 @@ TOLERANCE = 0.01  # the most a variant may lose on its metric
 CAPS = (1, 2, 4)  # thread caps (ADR 0009)
 NYU = "nyuv2-val"
 SIM = "coco:data/sim/v10/val"
-FLOOR_SIZES = (196, 168, 126)  # E6.5: short side in px; full is 238 x 322
+FLOOR_SIZES = (196, 168, 126)  # short side in px; full is 238 x 322
 
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    """One picked model and its E6.2 variants."""
+    """One picked model and its exported variants."""
 
     name: str
     metric: str
@@ -192,7 +192,7 @@ def markdown(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Prints the E6.3 tables from a harness log."""
+    """Prints the variant and stack tables from a harness log."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
         "--log",
