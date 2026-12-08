@@ -67,6 +67,7 @@ YOLO_ONNX = pathlib.Path("data/models/detect-yolo26n/best.onnx")
 # INT8 versions of E6.1. YOLO's INT8 file sits next to its FP32 one.
 FLOOR_ONNX = "floor-dinov2-s-v10.onnx"
 FLOOR_INT8 = "floor-dinov2-s-v10-int8.onnx"
+FLOOR_DROPS_ONNX = "floor-dinov2-s-v10-drops.onnx"  # S5f: trained with drops
 DEPTH_ONNX = "depth-student.onnx"
 DEPTH_INT8 = "depth-student-int8.onnx"
 YOLO_INT8 = YOLO_ONNX.with_name("best-int8.onnx")
@@ -488,9 +489,11 @@ def _depth_student(
     return Candidate("depth-student", "depth", model.predict)
 
 
-# E6: (candidate base name, task, FP32 file, INT8 file) in MODELS.
-ONNX_MODELS: tuple[tuple[str, Task, str, str], ...] = (
+# E6: (candidate base name, task, FP32 file, INT8 file or None) in MODELS.
+# S5f's model has no INT8 export, so it gets no -int8 candidate.
+ONNX_MODELS: tuple[tuple[str, Task, str, str | None], ...] = (
     ("floor-dinov2-s-v10", "floor", FLOOR_ONNX, FLOOR_INT8),
+    ("floor-dinov2-s-v10-drops", "floor", FLOOR_DROPS_ONNX, None),
     ("depth-student", "depth", DEPTH_ONNX, DEPTH_INT8),
 )
 
@@ -538,11 +541,12 @@ CANDIDATES: dict[str, Callable[[str, int, int | None], Candidate]] = {
             _onnx_variant,
             name=f"{base}-{variant}",
             task=task,
-            file=int8 if variant == "int8" else fp32,
+            file=int8 if int8 and variant == "int8" else fp32,
             coreml=variant == "coreml",
         )
         for base, task, fp32, int8 in ONNX_MODELS
         for variant in ("onnx", "int8", "coreml")
+        if variant != "int8" or int8 is not None
     },
     "detect-yolo26n-int8": functools.partial(
         _detect_yolo, name="detect-yolo26n-int8", path=YOLO_INT8

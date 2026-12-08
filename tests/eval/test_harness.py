@@ -592,3 +592,31 @@ def test_depth_and_box_variants_have_one_input_size() -> None:
     for name in ("depth-student-onnx", "detect-yolo26n-coreml"):
         with pytest.raises(ValueError, match="export size"):
             harness.make_candidate(name, "cpu", threads=1, input_size=168)
+
+
+def test_the_floor_model_trained_on_drops_is_a_candidate_with_its_own_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # S5f: scored beside v10's model on the same sets, at the robot's 196 px.
+    from minifsd.perception import onnx_models
+
+    opened: list[tuple[pathlib.Path, bool]] = []
+
+    class Fake:
+        def __init__(self, path: pathlib.Path, threads: int, coreml: bool):
+            opened.append((path, coreml))
+
+        def predict(self, rgb: np.ndarray) -> np.ndarray:
+            return np.zeros(rgb.shape[:2], bool)
+
+    monkeypatch.setattr(onnx_models, "OnnxFloor", Fake)
+    c = harness.make_candidate(
+        "floor-dinov2-s-v10-drops-coreml", "cpu", threads=2, input_size=196
+    )
+    assert c.name == "floor-dinov2-s-v10-drops-coreml@196"
+    assert opened == [
+        (harness.MODELS / "floor-dinov2-s-v10-drops@196.onnx", True)
+    ]
+    assert "floor-dinov2-s-v10-drops-onnx" in harness.CANDIDATES
+    # No INT8 export was made, so there is no candidate that can't load.
+    assert "floor-dinov2-s-v10-drops-int8" not in harness.CANDIDATES
