@@ -871,46 +871,98 @@ The monitor misses anything that enters the blind strip after its floor was
 seen, such as a walker who steps in front of the robot. It also needs an
 accurate pose with each frame, which the simulator supplies exactly.
 
-% S3: runs/closed_loop/s3.jsonl via minifsd.eval.closed_loop (2026-12-06).
-% PROVISIONAL: one run of each; two repeats are due overnight. F2: each fault
-% with and without the monitor.
+% S3: runs/closed_loop/s3{,-r2,-r3}.jsonl via tools/report_loop.py
+% (2026-12-06 and the night of 2026-12-07). F2: runs/closed_loop/f2.jsonl.
 I reran the 20 missions of Section~\ref{sec:loop} on the robot's final
-perception, the parallel CoreML stack of Section~\ref{sec:e6}, once without
-the monitor and once with it (Table~\ref{tab:monitor}). The monitor halved the
-bumps, from 6.70 to 3.15 per mission, and it doubled the median time to
-24\,s, because the robot waits at each stop. It did not change how many rooms
-were reached. Mission by mission, the monitor had fewer bumps in 9 and more in
-2, and 16 missions had no bump, against 10. A sign test
-on 9 against 2 gives $p \approx 0.07$, so 20 missions cannot settle the
-effect.
+perception, the parallel CoreML stack of Section~\ref{sec:e6}, without the
+monitor and with it, three times over (Table~\ref{tab:monitor}). Across the
+60 pairs the monitor cut the bumps from 5.57 to 2.32 per mission, and it
+lowered them in each of the three runs, from 6.70, 5.40 and 4.60 to 3.15, 1.90
+and 1.90. It made the robot slower, with a median time of 21\,s against 12\,s,
+because the robot waits at each stop. It did not change how many rooms were
+reached: 39 of 60 either way. With the monitor, 46 missions had no bump at
+all, against 34 without it. Mission by mission it had fewer bumps in 22 and
+more in 11. A sign test on 22 against 11 gives $p = 0.08$. The direction held
+in every run, but three runs of 20 missions still do not rule out chance at
+the usual 0.05.
 
 \begin{table}[t]
-\caption{The safety monitor: the same 20 missions as Table~\ref{tab:loop}.
-The first row is that table's camera row, on the slow FP32 stack. Stops
-per mission count each blocked stretch once.}
+\caption{The safety monitor: the 20 missions of Table~\ref{tab:loop}. The
+first row is that table's camera row, on the slow FP32 stack, run once. The
+CoreML rows pool three runs of the 20 missions. Stops per mission count each
+blocked stretch once.}
 \label{tab:monitor}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-% From runs/closed_loop/{results,s3}.jsonl via minifsd.eval.closed_loop.
+% From runs/closed_loop/results.jsonl and s3{,-r2,-r3}.jsonl via
+% tools/report_loop.py.
 \begin{tabular}{@{}llrrrrr@{}}
 \toprule
 Stack & Monitor & Reached & Clean & Median s & Bumps & Stops \\
 \midrule
 FP32, 290\,ms & off & 17/20 & 14/20 & 13 & 2.00 & -- \\
-CoreML, 53\,ms & off & 13/20 & 10/20 & 12 & 6.70 & -- \\
-CoreML, 53\,ms & on & 13/20 & 11/20 & 24 & 3.15 & 2.85 \\
+CoreML, 53\,ms & off & 39/60 & 34/60 & 12 & 5.57 & -- \\
+CoreML, 53\,ms & on & 39/60 & 32/60 & 21 & 2.32 & 2.53 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The faster stack did worse than the slow one without the monitor, with four
-fewer rooms reached and three times the bumps. I cannot yet separate its
-effect from chance. Walkers, message timing and CPU load all differ between
-runs, and the repeats are meant to measure that spread. Two missions show
-what the monitor misses. In one the robot bumped 21 times and the monitor
-never stopped it, which fits the blind strip above or a contact while
-turning. In the other it bumped 31 times despite 10 stops.
+Without the monitor the fast stack did worse than the slow one. In its three
+runs it reached 12 to 14 rooms and bumped 4.6 to 6.7 times per mission,
+against 17 rooms and 2.00 bumps for the single FP32 run. The spread between
+repeats is smaller than that gap, so I take it to be real, though I have not
+found its cause. Two missions of the first run show what the monitor misses.
+In one the robot bumped 21 times and the monitor never stopped it, which
+fits the blind strip above or a contact while turning. In the other it bumped
+31 times despite 10 stops.
+
+I then broke perception on purpose (Table~\ref{tab:faults}). Each fault was
+on from the start, over 12 missions (seeds 0 to 2, four rooms each), with and
+without the monitor. A blackout sends no frames. A delay holds every frame
+back by 0.8\,s. A drop loses half the frames at random. A depth scale
+multiplies every depth by 0.8, which pulls obstacles nearer, or by 1.25,
+which pushes them away. The monitor caught the blackout and the delay
+completely: with no fresh mask, or one older than 0.5\,s, it refused every
+forward command, so the robot never bumped and never arrived. Without it the
+robot kept driving, on no obstacle data at all or on data 0.8\,s old, and it
+reached 3 or 4 rooms and bumped 4 to 7 times per mission. Both faults are paired wins for the monitor (10 against 0, $p =
+0.002$; 9 against 0, $p = 0.004$). Scaled depth does not touch the floor
+mask, so the monitor saw only the bumps it caused. At 0.8, the nearer
+obstacles blocked Nav2's paths and the robot reached 2 rooms without the
+monitor and none with it, but the monitor removed every bump ($p = 0.016$).
+At 1.25 the robot reached 9 rooms either way, and the monitor cut the bumps
+from 4.58 to 1.25 per mission. Dropped frames were the one fault it did
+little for. Half the masks still arrived in time, so it rarely stopped, and
+the bumps stayed at about 6 per mission. It reached more rooms there, 8
+against 5, which 12 missions cannot tell from chance.
+
+\begin{table}[t]
+\caption{Faults in perception, with and without the safety monitor: 12
+missions per row (seeds 0 to 2, four rooms each), on the CoreML stack. $p$:
+two-sided sign test on bumps, mission by mission.}
+\label{tab:faults}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+% From runs/closed_loop/f2.jsonl via tools/report_loop.py.
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Fault & Monitor & Reached & Clean & Median s & Bumps & Stops & $p$ \\
+\midrule
+blackout & off & 4/12 & 2/12 & 30 & 4.42 & -- & \\
+blackout & on & 0/12 & 0/12 & -- & 0.00 & 4.67 & 0.002 \\
+delay 0.8\,s & off & 3/12 & 3/12 & 11 & 6.83 & -- & \\
+delay 0.8\,s & on & 0/12 & 0/12 & -- & 0.00 & 0.25 & 0.004 \\
+drop 50\% & off & 5/12 & 4/12 & 13 & 6.92 & -- & \\
+drop 50\% & on & 8/12 & 7/12 & 17 & 6.25 & 1.25 & 0.29 \\
+depth $\times$0.8 & off & 2/12 & 2/12 & 9 & 4.58 & -- & \\
+depth $\times$0.8 & on & 0/12 & 0/12 & -- & 0.00 & 0.92 & 0.016 \\
+depth $\times$1.25 & off & 9/12 & 6/12 & 11 & 4.58 & -- & \\
+depth $\times$1.25 & on & 9/12 & 7/12 & 21 & 1.25 & 2.00 & 0.22 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Drops}
 \label{sec:drops}
