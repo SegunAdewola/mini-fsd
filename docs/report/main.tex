@@ -35,9 +35,6 @@ adewola.ol@northeastern.edu}}
 \maketitle
 
 \begin{abstract}
-% TODO(P5a): once floor 2 is scored, the floor IoU and mAP below become the
-% mean over floors 14 and 2, and "a real test floor" becomes "two real
-% test floors".
 I built a simulated indoor robot that navigates with one colour camera, and
 measured how well perception trained on synthetic images works on real
 photos within 50\,ms per frame on an M1 laptop. A data engine renders
@@ -362,10 +359,11 @@ driving, and this fit is an upper bound. The global fit is computed once on
 the 100 fit images and applied unchanged to every test image, as a robot could
 do. Over the $N$ valid pixels of an image, I report for both
 \begin{equation}
-\mathrm{AbsRel} = \frac{1}{N} \sum_j \frac{|\hat{z}_j - z_j|}{z_j},
-\quad
-\delta_1 = \frac{1}{N} \left|\left\{ j : \max\!\left(\frac{\hat{z}_j}{z_j},
+\begin{aligned}
+\mathrm{AbsRel} &= \frac{1}{N} \sum_j \frac{|\hat{z}_j - z_j|}{z_j}, \\
+\delta_1 &= \frac{1}{N} \left|\left\{ j : \max\!\left(\frac{\hat{z}_j}{z_j},
 \frac{z_j}{\hat{z}_j}\right) < 1.25 \right\}\right|,
+\end{aligned}
 \label{eq:depth}
 \end{equation}
 each averaged over images. Lower AbsRel is better, and higher $\delta_1$.
@@ -689,13 +687,27 @@ much on boxes and depth to replace the specialists.
 \subsection{Closed-Loop Navigation}
 \label{sec:loop}
 
-In the closed loop the picked models drive the robot. They run in ONNX
+In the closed loop the picked models drive the robot (Fig.~\ref{fig:drive}). They run in ONNX
 Runtime on the camera image, and their output replaces the simulator's exact
 depth in Nav2's costmaps. The depth student's output is relative, so each
 frame's scale and shift are fitted on the pixels that the floor model marks,
 against the depth that the camera's height and pitch give every floor pixel.
 A global fit from simulation is the fallback when too little floor is in
 view. In practice the floor set the scale in 99 to 100\% of frames.
+
+% Stills at 2, 9 and 13 s from a screen recording of RViz (not committed):
+% pixi run nav perception:=model monitor:=true people:=2, then go to room 103.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/drive.jpg}
+\caption{The robot driving to room 103 on the picked models, with the safety
+monitor on. Each still shows the camera, the depth student's output and the
+perception overlay (left), and Nav2's costmap with the planned path in green
+and the path driven so far (right). At 2\,s the plan bends round a walker and
+a box; at 9\,s the box is boxed as an obstacle as the robot passes it; at
+13\,s the robot is in the room.}
+\label{fig:drive}
+\end{figure*}
 
 Each of five generated floors, with six boxes off the map and two walkers
 pacing the hallway, gets the same four missions (``go to room 105'') with the
@@ -1228,7 +1240,6 @@ rendered frame per distance; lower is better.}
 % Real photos: runs/harness/real-val.jsonl (floor 15) and
 % runs/harness/real-test.jsonl (floor 14, scored once by
 % scripts/real_test.sh at commit 06a7277).
-% TODO(P5a): floor 2's column, and the mean, once it is scored.
 On floor 14 the robot's floor model, DINOv2-S at 196\,px through CoreML,
 reached an IoU of 0.813 (Table~\ref{tab:real}). Its detector, YOLO26n,
 reached 0.078 mAP at IoU 0.5, and found no door at all.
@@ -1242,7 +1253,7 @@ the 60 photos of floor 15, which was dimly lit in the evening, and for none on
 floor 14. I kept those photos, since they come from the same lens at the same
 size and every model is judged on the same set.
 
-I labelled every photo myself. Floor masks came from SAM~2.1
+I labelled every photo myself (Fig.~\ref{fig:labels}). Floor masks came from SAM~2.1
 small~\cite{ravi2024sam2}, prompted with a few clicks per photo and checked
 by eye. Doors, room signs, obstacles and people were boxed by hand,
 around the visible part of each object as in the synthetic labels. Floor
@@ -1251,6 +1262,16 @@ full size and scored at $640\times480$, where an error of a few pixels at the
 boundary moves IoU by well under 0.01. Before any model saw floor 14, I froze
 the split. A manifest lists each photo with its SHA-256 hash, and the loader
 refuses a test photo that is missing, changed or not listed.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/labels.pdf}
+\caption{My labels on three floor 15 (validation) photos: the floor mask from
+SAM~2.1 clicks, and boxes drawn by hand. A corridor with a door and two room
+signs, glass doors beside a plant and chairs, and a room of chairs boxed one by
+one. Floor behind the closed glass doors is not floor.}
+\label{fig:labels}
+\end{figure*}
 
 The floor models did better here than on NYUv2, where the same model scores
 0.515, and far worse than on sim, where it scores 0.946. A corridor shows
@@ -1401,12 +1422,11 @@ furniture. Floor 14 has only 4 people in it, so the
 person AP there rests on 4 boxes. All labels came from one person, with
 SAM's help.
 
-% New (item 10, Dec 7): the proposal against what was built. For review.
 Against the proposal of November 10, one of the three targets was met. Floor
 IoU on the real test floor reached 0.813 against a target of 0.80. The stack
 ran at 53\,ms per frame, just short of the 20 frames a second asked for, and
 the robot reached 39 of 60 rooms in the monitor runs, well short of the 90\%
-target. Six parts of the plan changed. The robot drives generated floor
+target. Seven parts of the plan changed. The robot drives generated floor
 plans and not a rebuilt copy of the campus, since a copy needed angled walls
 and the floor plans cannot be published; the real photos connect the work to
 the campus instead. The photos come from one building, with NYUv2 standing in
@@ -1416,14 +1436,15 @@ weights. Stereo depth was dropped to keep the robot to one camera, and the
 three hardware budgets became one thread cap (Section~\ref{sec:e6}). The
 randomization ablation and the fine-tune on 50 real photos were cut: every
 real photo was needed for validation or test, and the sim-only retrain would
-have taken a day of machine time. Reading room signs with OCR and the
-multi-robot extension were not attempted.
-% TODO(review): the proposal assumed 2 m/s; the robot is capped at 0.5 m/s.
+have taken a day of machine time. The sweep of top speed against latency,
+up to the proposal's 2\,m/s, gave way to fault injection, which needed the
+same machine hours and says more about the monitor, so the robot kept its
+0.5\,m/s cap. Reading room signs with OCR and the multi-robot extension were
+not attempted.
 % Add the reason if it matters (MPPI vx_max in nav2.yaml).
 
 \section{Conclusion}
 
-% TODO(P5a): the floor IoU becomes the mean over floors 14 and 2.
 With models trained mostly on renders, a single camera found the floor of a
 real corridor well: the robot's floor model reached 0.813 IoU on the test
 floor, above its 0.784 on validation, and the whole stack ran in 53\,ms per
