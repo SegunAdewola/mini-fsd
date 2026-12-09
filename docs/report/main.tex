@@ -37,20 +37,20 @@ adewola.ol@northeastern.edu}}
 \begin{abstract}
 I built a simulated indoor robot that navigates with one colour camera, and
 measured how well perception trained on synthetic images works on real
-photos within 50\,ms per frame on an M1 laptop. A data engine renders
+photos when all of it must run in 50\,ms per frame on an M1 laptop. A data engine renders
 randomized office floors in MuJoCo with exact floor masks, depth and boxes. I
 compared floor, detection and depth models on held-out real images, ran the
 chosen ones on the robot under ROS~2 and Nav2, and added a safety monitor
-that stops the robot unless its stopping path was last seen as floor. On a
-real test floor, scored once, the robot's floor model, a linear probe on
-frozen DINOv2 features, reached 0.813 IoU. Its
+that stops the robot unless its stopping path was last seen as floor. The
+robot's floor model, a linear probe on frozen DINOv2 features, reached 0.813
+IoU on a real test floor that I scored once. Its
 detector reached only 0.078 mAP, and the doors and room signs it learned from
 the simulator barely carried over. Moving the models to CoreML and running
-them in parallel took the stack from 290 to 53\,ms per frame without
+them in parallel took the stack from 290 to 53\,ms per frame, just over the budget, without
 retraining. In closed loop the monitor cut bumps from 5.57 to 2.32 per
 mission and stopped every fall into a floor opening, but it did not help the
-robot reach more rooms. Scores on synthetic images said little about real
-ones, and only real validation images could choose the models.
+robot reach more rooms. Scores on synthetic images did not predict scores on
+real ones, and I chose every model on real validation images.
 \end{abstract}
 
 \section{Introduction}
@@ -62,17 +62,17 @@ a laser scanner or a depth camera instead. I wanted to measure what a camera
 alone can do with such models, and how much accuracy it gives up to run in
 real time on a laptop.
 
-A simulator makes this possible for one person. It renders exact floor masks,
-depth and boxes with every frame. Labelling the same for real photos would
-take weeks by hand. However, models trained on renders often do worse on
+A simulator gives one person labels at a scale that hand labelling can't
+reach. MuJoCo~\cite{todorov2012mujoco} renders exact floor masks, depth and boxes with every frame, and
+labelling real photos the same way would take weeks. However, models trained on renders often do worse on
 real images. For this reason I chose every model in this report on held-out
 real images, and most of the experiments measure the gap between rendered and
 real ones.
 
-Perception gets two CPU threads and 50\,ms per frame for floor, boxes and
-depth together. Each experiment reports accuracy and latency from the same
+Perception gets two CPU threads and 50\,ms per frame for all three models
+together. Each experiment reports accuracy and latency from the same
 harness, and a model that is more accurate but too slow does not count as the
-better one. The robot runs in MuJoCo~\cite{todorov2012mujoco} under ROS~2 and
+better one. The robot runs in MuJoCo under ROS~2 and
 Nav2~\cite{macenski2020marathon}, and I also tested the models while it
 drove.
 
@@ -85,12 +85,13 @@ and~\ref{sec:e2});
 \item a comparison of floor, detection and depth models on real and synthetic
 images under one harness and one budget (Sections~\ref{sec:e2}
 to~\ref{sec:e3});
-\item a test of one shared backbone against three separate models
-(Section~\ref{sec:e4});
+\item a test of one shared backbone against three separate models, which
+ran in 96\,ms against the specialists' 187\,ms but gave up too much accuracy
+on boxes and depth (Section~\ref{sec:e4});
 \item a closed-loop comparison of camera-only perception with the simulator's
-exact depth (Section~\ref{sec:loop}), and a perception stack brought from 290
-to 53\,ms per frame without retraining
-(Section~\ref{sec:e6}).
+exact depth (Section~\ref{sec:loop});
+\item a perception stack brought from 290 to 53\,ms per frame without
+retraining (Section~\ref{sec:e6}).
 \end{itemize}
 
 Section~\ref{sec:related} covers related work. Section~\ref{sec:system}
