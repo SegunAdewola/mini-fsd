@@ -1,26 +1,26 @@
 # Mini FSD
 
 Mini FSD is a simulated indoor robot that drives to a named room ("go to room
-103") with one forward camera as its only obstacle sensor. Three small models
-read each camera frame: a floor segmenter (a linear head on frozen DINOv2-S
-features), a depth network distilled from Depth Anything V2, and a YOLO26n
-detector for people, obstacles, doors and room signs. I trained them almost
-entirely on images from my own data engine in MuJoCo, then tested them on real
-hallway photos. ROS 2 and Nav2 plan and steer, and a safety monitor stops the
-robot before it drives onto ground the floor model has not seen. Everything runs
-on an 8 GB M1 MacBook Air. I built it as my final project for CS5330 (Pattern
-Recognition and Computer Vision) at Northeastern University; the write-up is in
-[docs/report](docs/report/main.tex).
+103") with one forward camera as its only obstacle sensor. The robot runs three
+small models on each camera frame: a floor segmenter (a linear head on frozen
+DINOv2-S features), a depth network distilled from Depth Anything V2, and a
+YOLO26n detector for people, obstacles, doors and room signs. I trained them
+almost entirely on images from my data engine in MuJoCo, then tested them on
+real hallway photos. ROS 2 and Nav2 plan and steer, and a safety monitor stops
+the robot unless the camera's latest view shows clear floor over the distance
+the robot needs to stop. Everything runs on an 8 GB M1 MacBook Air. I built it
+as my final project for CS5330 (Pattern Recognition and Computer Vision) at
+Northeastern University; the write-up is in [docs/report](docs/report/main.tex).
 
 ![The robot driving to room 103: its camera, depth and detections on the left, and Nav2's costmap and planned path on the right](docs/images/drive.gif)
 
-| Result                                                      | Value               |
-| ----------------------------------------------------------- | ------------------- |
-| Floor IoU on a real test floor, scored once                 | 0.813               |
-| Perception time per frame, all three models, idle M1        | 53 ms (from 290 ms) |
-| Collisions per mission with the safety monitor, 60 missions | 2.32 (5.57 without) |
-| Falls into floor openings with the monitor                  | none                |
-| Tests (pytest and Hypothesis property tests)                | about 720           |
+| Result                                                      | Value                           |
+| ----------------------------------------------------------- | ------------------------------- |
+| Floor IoU on the test photos (floor 14)                     | 0.813                           |
+| Perception time per frame, all three models, idle M1        | 53 ms (from 290 ms)             |
+| Collisions per mission with the safety monitor, 60 missions | 2.32 (5.57 without)             |
+| Falls into floor openings with the monitor                  | none (7 in 20 missions without) |
+| Tests (pytest and Hypothesis property tests)                | about 720                       |
 
 ## Contents
 
@@ -39,9 +39,10 @@ Recognition and Computer Vision) at Northeastern University; the write-up is in
 
 ## Try it
 
-There are two ways in. The photo demo runs on any computer with Python 3.12 and
-takes about five minutes. The robot needs an Apple Silicon Mac, because ROS 2
-installs on macOS only from the RoboStack conda builds that this project pins.
+You can run the photo demo or drive the robot. The photo demo runs on any
+computer with Python 3.12 and takes about five minutes. The robot needs an Apple
+Silicon Mac, because ROS 2 installs on macOS only from the RoboStack conda
+builds that this project pins.
 
 | Step                                                                          | Download     | Disk         | Time, first run                                               |
 | ----------------------------------------------------------------------------- | ------------ | ------------ | ------------------------------------------------------------- |
@@ -140,10 +141,10 @@ terminal.
   does not run package install scripts by default, and nothing here needs them.
 - **A mission fails straight away.** The camera models were still loading. Wait
   for `running the picked models`, then send it again.
-- **The robot turns on the spot near a box.** The safety monitor is refusing
-  ground the floor model has not marked as floor, which is what it is for. A box
-  with a person beside it can close a hallway completely; send the robot to
-  another room.
+- **The robot turns on the spot near a box.** The safety monitor stops the robot
+  when the camera's latest view does not show clear floor ahead. This stop is
+  the monitor working as designed. A box with a person beside it can close a
+  hallway completely; send the robot to another room.
 - **RViz prints shader errors at startup.** They are harmless on macOS.
 - **macOS asks to allow incoming connections.** It shouldn't, because ROS
   traffic is kept on this machine (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`).
@@ -153,38 +154,42 @@ terminal.
 
 ![The running system](docs/images/system.png)
 
-The simulator renders the robot's 320x240 camera. Each frame goes through the
-three models in parallel. Depth, scaled to metres from the camera's known height
-above the floor, becomes obstacle points in Nav2's local costmap, together with
-the bottom edges of confident person and obstacle boxes. The floor mask goes to
-the safety monitor, which keeps a short memory of where it has seen floor and
-blocks any forward command whose stopping path has not been seen as floor.
+The simulator renders the robot's camera images at 320x240. Each frame goes
+through the three models in parallel. The depth is scaled to metres using the
+camera's known height above the floor. Its points, and the bottom edges of
+person and obstacle boxes with a score of at least 0.4, become obstacles in
+Nav2's local costmap. The safety monitor takes the floor mask as input. It stops
+the robot unless the camera's latest view shows clear floor over the distance
+the robot needs to stop.
 
-![A held-out sim frame, the floor and boxes the robot's models found in it, and their depth estimate](docs/images/perception.png)
+![A held-out synthetic frame, the floor and boxes the robot's models found in it, and their depth estimate](docs/images/perception.png)
 
-**The data engine.** Every training image is rendered from a random floor plan
+**The data engine:** Every training image is rendered from a random floor plan
 with random lighting, textures, glass, furniture, camera height and camera
-noise. Labels come out of the renderer exactly: a floor mask, depth in
-millimetres, and COCO boxes. Splits are by floor-plan seed, so no layout appears
-in two splits.
+noise. MuJoCo renders the ground-truth labels with each image: a floor mask,
+depth in millimetres, and bounding boxes in COCO format. I split the floor plans
+into training, validation and test sets, and no floor plan appears in more than
+one set.
 
 ![Four validation frames from the data engine and their labels](docs/images/engine.png)
 
-**Picking models under a budget.** Every candidate went through one harness that
-scores accuracy and times it under a two-thread cap, with p50 and p95 latency
-and peak memory. Models were picked on held-out real images (NYUv2 and a
-validation floor), because sim scores barely separated them. The floor model is
-a linear probe on frozen DINOv2-S; it beat fine-tuned SegFormer-B0 on the real
-validation images and is faster.
+**Choosing models under a budget:** I scored every model's accuracy and timed it
+with the same evaluation program, limited to two CPU threads. It reports the p50
+and p95 latency and the peak memory. I chose the models on held-out real photos
+(NYUv2 and the floor 15 photos), because the model that scored best on synthetic
+images was often not the best on real photos. The floor model is a linear probe
+on frozen DINOv2-S. It scored higher than a fine-tuned SegFormer-B0 on the NYUv2
+validation photos and is faster.
 
-![Floor IoU against latency on real validation images](docs/images/e2-front.png)
+![Floor IoU against latency on NYUv2 validation images](docs/images/e2-front.png)
 
-**The safety monitor.** With the monitor on, the robot bumped into things less
-than half as often over the same 60 missions, and it stopped short of every
-floor opening. It did not reach more rooms, because Nav2's planner never learns
-what the monitor refused.
+**The safety monitor:** With the monitor on, the robot had less than half as
+many collisions over the same 60 missions. In 20 missions with openings in the
+floor, it never drove into one. It did not reach more rooms, because the cells
+that the monitor blocks are not added to Nav2's costmap, and Nav2 keeps planning
+through them.
 
-![Bumps per mission with and without the safety monitor](docs/images/s3.png)
+![Collisions per mission with and without the safety monitor](docs/images/s3.png)
 
 The design is in [docs/design.md](docs/design.md), and each decision someone
 might question has a short record in [docs/decisions](docs/decisions/).
@@ -211,7 +216,7 @@ OpenCV 5.1.0, NumPy 2.5.5, MuJoCo 4.0.1, and ROS 2 Jazzy with Nav2 1.3.13.
 
 Nothing here is in git. Everything goes under `data/`, which git ignores.
 
-**NYU Depth V2**, real indoor photos with depth and per-pixel labels:
+**NYU Depth V2**, photos of indoor scenes with depth and per-pixel labels:
 
 ```shell
 mkdir -p data/nyuv2
@@ -220,12 +225,12 @@ curl -L -o data/nyuv2/splits.mat https://horatio.cs.nyu.edu/mit/silberman/indoor
 ```
 
 `nyuv2-test` is the official 654-image test split. `nyuv2-val` (200 images) and
-`nyuv2-fit` (100) are fixed samples of the official train split, used to pick
+`nyuv2-fit` (100) are fixed samples of the official train split, used to choose
 models and to fit the depth scale.
 
-**Simulator frames.** v10 is the set every picked model trained on: 450 train
-plans and 25 each for val and test, 20 frames a plan, about 10 minutes and 1.3
-GB on an M1.
+**Simulator frames.** v10 is the set that every chosen model was trained on: 450
+train plans and 25 each for val and test, 20 frames a plan, about 25 minutes and
+1.4 GB on an M1.
 
 ```shell
 for split_plans in train:450 val:25 test:25; do
@@ -244,8 +249,8 @@ pixi run python -m minifsd.data.datagen --split val --plans 25 --first-plan 1000
   --furniture --clutter 10 --drops 2 --out data/sim/v10-drops
 ```
 
-**COCO 2017 people**, real people for the detector, since the sim has none. The
-script downloads only the images it keeps:
+**COCO 2017 people**, photos of people for the detector, because the simulator
+does not contain people. The script downloads only the images it keeps:
 
 ```shell
 mkdir -p data/coco
@@ -291,7 +296,7 @@ With `D` the data folder and `R` the runs folder:
 | HydraNet-lite                | `python -m minifsd.train.hydra --train $D/v10/train $D/coco-people/train --val $D/v10/val --run-dir $R/hydra`                                                                   |
 
 Copy each run's `best/` folder to `data/models/<name>/`, using the names in the
-harness's candidate list, then export the robot's models to ONNX:
+evaluation program's candidate list, then export the robot's models to ONNX:
 
 ```shell
 pixi run -e cv python -m minifsd.perception.onnx_export floor data/models/floor-dinov2-s-v10 data/models/floor-dinov2-s-v10.onnx
@@ -299,12 +304,13 @@ pixi run -e cv python -m minifsd.perception.onnx_export floor data/models/floor-
 pixi run -e cv python -m minifsd.perception.onnx_export depth data/models/depth-student data/models/depth-student.onnx
 ```
 
-YOLO26n writes its own `best.onnx` at the end of training.
+YOLO26n writes `best.onnx` at the end of training.
 
 ### Evaluation
 
-Every accuracy and latency number in the report comes from one harness. It
-appends a JSON line with the git commit to `runs/harness/results.jsonl`:
+Every model's accuracy and latency in the report comes from
+`minifsd.eval.harness`. It appends a JSON line with the git commit to
+`runs/harness/results.jsonl`:
 
 ```shell
 pixi run -e cv python -m minifsd.eval.harness --candidate floor-dinov2-s-v10 --dataset nyuv2-val --threads 2
@@ -315,13 +321,13 @@ pixi run -e cv python -m minifsd.eval.harness --candidate detect-yolo26n --datas
 runs. Run them plugged in with other apps closed, since a fanless M1 slows down
 as it heats.
 
-| Results                                             | Command                                                            |
-| --------------------------------------------------- | ------------------------------------------------------------------ |
-| Model latencies                                     | `bash scripts/latency.sh`                                          |
-| Edge variants and input sizes                       | `bash scripts/latency.sh e6` and `bash scripts/latency.sh e6-size` |
-| Time per frame with the robot running               | `bash scripts/e64_loaded.sh`                                       |
-| Closed loop: safety monitor, faults, floor openings | `caffeinate -i bash scripts/overnight.sh`                          |
-| Real test photos, one floor                         | `bash scripts/real_test.sh 14` (needs the photos)                  |
+| Results                                                    | Command                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| Model latencies                                            | `bash scripts/latency.sh`                                          |
+| CPU, INT8 and CoreML variants and input sizes              | `bash scripts/latency.sh e6` and `bash scripts/latency.sh e6-size` |
+| Time per frame with the robot running                      | `bash scripts/e64_loaded.sh`                                       |
+| Simulated missions: safety monitor, faults, floor openings | `caffeinate -i bash scripts/overnight.sh`                          |
+| Real test photos, one floor                                | `bash scripts/real_test.sh 14` (needs the photos)                  |
 
 To check the report's tables without rerunning anything, unzip
 `results-logs.zip` (it writes `runs/harness/` and `runs/closed_loop/`) and run:
