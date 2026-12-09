@@ -35,188 +35,232 @@ adewola.ol@northeastern.edu}}
 \maketitle
 
 \begin{abstract}
-I built a simulated indoor robot that navigates with one colour camera, and
-measured how well perception trained on synthetic images works on real
-photos when all of it must run in 50\,ms per frame on an M1 laptop. A data engine renders
-randomized office floors in MuJoCo with exact floor masks, depth and boxes. I
-compared floor, detection and depth models on held-out real images, ran the
-chosen ones on the robot under ROS~2 and Nav2, and added a safety monitor
-that stops the robot unless its stopping path was last seen as floor. The
-robot's floor model, a linear probe on frozen DINOv2 features, reached 0.813
-IoU on a real test floor that I scored once. Its
-detector reached only 0.078 mAP, and the doors and room signs it learned from
-the simulator barely carried over. Moving the models to CoreML and running
-them in parallel took the stack from 290 to 53\,ms per frame, just over the budget, without
-retraining. In closed loop the monitor cut bumps from 5.57 to 2.32 per
-mission and stopped every fall into a floor opening, but it did not help the
-robot reach more rooms. Scores on synthetic images did not predict scores on
-real ones, and I chose every model on real validation images.
+Mini FSD is a simulated indoor robot that drives to rooms using a single
+colour camera. Its perception models were trained mostly on synthetic images,
+and they had to run in 50\,ms per frame on an M1 laptop. I made the training
+images by rendering randomized office floors in MuJoCo, which labels the
+floor, depth and objects in every frame. To choose models for floor
+segmentation, object detection and depth, I tested candidates on real photos.
+I then ran the chosen models on the robot with ROS~2 and Nav2. I also wrote a
+safety monitor that stops the robot unless the camera's latest view shows
+clear floor over the distance the robot needs to stop. On real hallway photos kept aside for testing, the
+floor model reached 0.813 IoU. The detector reached only 0.078 mAP, and it
+found no doors and almost no room signs. I cut the time per frame from 290 to
+53\,ms, just over the budget. To do so I ran the models through CoreML, shrank
+the floor model's input and ran the three models in parallel. In simulated missions the safety monitor reduced collisions
+from 5.57 to 2.32 per mission. Without it the robot drove into a hole in the
+floor 7 times in 20 missions, and with it never. It did not help the robot
+reach more rooms. The model that scored best on synthetic images was often not
+the best on real photos, so I chose every model on real photos.
 \end{abstract}
 
 \section{Introduction}
 
-Mini FSD is a simulated indoor robot that navigates with one colour camera.
-Its perception models were trained mostly on synthetic images, and they run
-on an 8\,GB M1 MacBook Air. Most indoor robots measure the room with
-a laser scanner or a depth camera instead. I wanted to measure what a camera
-alone can do with such models, and how much accuracy it gives up to run in
-real time on a laptop.
+Mini FSD is a simulated indoor robot that drives to rooms using a single
+colour camera. Most indoor robots measure distances with a laser scanner or a
+depth camera instead. I wanted to find out how well a robot can navigate with
+a camera alone. Its perception models were trained mostly on synthetic images,
+and they run on an 8\,GB M1 MacBook Air. I also wanted to know how much
+accuracy the models lose when they must run in real time on a laptop.
 
-A simulator gives one person labels at a scale that hand labelling can't
-reach. MuJoCo~\cite{todorov2012mujoco} renders exact floor masks, depth and boxes with every frame, and
-labelling real photos the same way would take weeks. However, models trained on renders often do worse on
-real images. For this reason I chose every model in this report on held-out
-real images, and most of the experiments measure the gap between rendered and
-real ones.
+I trained on synthetic images because labelling real photos by hand is slow.
+In this report, \emph{synthetic images} are the images that my data engine
+renders in MuJoCo~\cite{todorov2012mujoco}, and \emph{real photos} are
+photographs of real indoor scenes: the NYUv2 dataset~\cite{silberman2012indoor}
+and my own hallway photos. MuJoCo renders a floor mask, a depth map and object
+boxes with every frame, while labelling real photos the same way would take
+weeks. However, models trained on synthetic images often do worse on real
+photos. For this reason I chose every model in this report by testing it on
+real photos, and most of the experiments compare scores on synthetic images
+and real photos.
 
-Perception gets two CPU threads and 50\,ms per frame for all three models
-together. Each experiment reports accuracy and latency from the same
-harness, and a model that is more accurate but too slow does not count as the
-better one. The robot runs in MuJoCo under ROS~2 and
-Nav2~\cite{macenski2020marathon}, and I also tested the models while it
-drove.
+The perception models share two CPU threads and 50\,ms per frame. I measured
+every model's accuracy and time with the same test harness, and chose the most
+accurate model that fit within the budget. The robot runs in MuJoCo under
+ROS~2 and Nav2~\cite{macenski2020marathon}. Besides testing the models on
+photos, I ran them on the robot in simulated missions to rooms.
 
 The main contributions of this work are:
 \begin{itemize}
-\item a data engine that renders randomized office floors with exact labels.
-Adding furniture to it raised a floor model's IoU on real rooms from 0.367 to
-0.482 while its sim score stayed at 0.99 (Sections~\ref{sec:data}
-and~\ref{sec:e2});
-\item a comparison of floor, detection and depth models on real and synthetic
-images under one harness and one budget (Sections~\ref{sec:e2}
+\item a data engine that renders randomized office floors with ground-truth
+labels (Section~\ref{sec:data}). When I added furniture to it, a floor
+model's IoU on NYUv2~\cite{silberman2012indoor} rose from 0.367 to 0.482,
+while its IoU on sim images stayed at 0.99 (Section~\ref{sec:e2});
+\item a set of 120 hallway photos from two floors of a campus building, which
+I labelled by hand (Section~\ref{sec:real});
+\item a comparison of floor, detection and depth models on photos and
+synthetic images under one latency budget (Sections~\ref{sec:e2}
 to~\ref{sec:e3});
-\item a test of one shared backbone against three separate models, which
-ran in 96\,ms against the specialists' 187\,ms but gave up too much accuracy
-on boxes and depth (Section~\ref{sec:e4});
-\item a closed-loop comparison of camera-only perception with the simulator's
-exact depth (Section~\ref{sec:loop});
-\item a perception stack brought from 290 to 53\,ms per frame without
-retraining (Section~\ref{sec:e6}).
+\item a test of one shared backbone against three separate models. The shared
+model ran in 96\,ms against 187\,ms for the separate models, but it was much
+less accurate on boxes and depth (Section~\ref{sec:e4});
+\item a comparison of the robot driving on depth predicted from the camera and
+on the simulator's ground-truth depth. With predicted depth it reached 17 of
+20 rooms, against all 20 with ground-truth depth (Section~\ref{sec:loop});
+\item a cut in the models' time per frame from 290 to 53\,ms. I ran them
+through CoreML on the M1's GPU and Neural Engine, shrank the floor model's
+input, and ran the three models in parallel (Section~\ref{sec:e6});
+\item a safety monitor that stops the robot unless the camera's latest view
+shows clear floor over the distance the robot needs to stop. It cut
+collisions from 5.57 to 2.32 per mission. Without it the robot drove into a
+hole in the floor 7 times in 20 missions, and with it never
+(Sections~\ref{sec:monitor} and~\ref{sec:drops}).
 \end{itemize}
 
 Section~\ref{sec:related} covers related work. Section~\ref{sec:system}
 describes the robot, Section~\ref{sec:data} the data engine and
-Section~\ref{sec:harness} the harness. Section~\ref{sec:experiments} reports
-the experiments, and Section~\ref{sec:discussion} discusses what they show.
+Section~\ref{sec:harness} how I measured accuracy and speed.
+Section~\ref{sec:experiments} reports the experiments, and
+Section~\ref{sec:discussion} discusses what they show.
 
 \section{Related Work}
 \label{sec:related}
 
-\emph{Synthetic data.} Domain randomization~\cite{tobin2017domain} trains on
-renders whose textures, lights and camera vary so widely that the real world
-looks like one more variation. Structured domain
-randomization~\cite{prakash2019structured} keeps the variation but places
-objects where they would plausibly be. My data engine does both. Looks and
-cameras are random, while doors, signs and furniture sit where a building
-puts them. In the floor experiments (Section~\ref{sec:e2}), models learned to
-use texture as the cue for floor, because every sim floor was textured and
-every obstacle was plain. I removed that cue by giving the furniture the
-floor's textures.
+\textbf{Synthetic data:} In domain randomization~\cite{tobin2017domain}, a
+model is trained on rendered images whose textures, lighting and camera
+position vary so widely that a real photo looks like one more variation. In
+structured domain randomization~\cite{prakash2019structured}, the textures
+and lighting still vary, but objects are placed where they would plausibly be
+in a real scene. In my data engine, textures, lighting and camera positions
+are random, and doors, signs and furniture are placed where they would be in a
+real office building. In the first version of my data, every floor had a
+texture and every obstacle was a plain colour. The floor models that I
+trained on it predicted floor on textured surfaces in real photos, such as a
+kitchen counter and a bed. I removed this cue by giving the furniture the
+same textures as the floor (Section~\ref{sec:e2}).
 
-\emph{Foundation features.} DINOv2~\cite{oquab2023dinov2} learns image
-features without labels, and its paper shows that a linear probe on the
-frozen features does well on segmentation and depth.
-DINOv3~\cite{simeoni2025dinov3} scales the recipe up, but its weights are
-gated, and I used DINOv2 instead. Section~\ref{sec:e2} tests whether frozen
-DINOv2 features carry from sim to real rooms better than
-SegFormer~\cite{xie2021segformer}, a network fine-tuned on sim.
+\textbf{Foundation features:} DINOv2~\cite{oquab2023dinov2} is a vision
+transformer trained on images without labels. Oquab et al.\ show that a
+linear probe, which is one linear layer trained on top of the frozen DINOv2
+features, does well at segmentation and depth estimation.
+DINOv3~\cite{simeoni2025dinov3} trains a larger model with the same method,
+but its weights are available only on request, so I used DINOv2. In
+Section~\ref{sec:e2} I test whether a probe on frozen DINOv2 features is more
+accurate on real photos than SegFormer~\cite{xie2021segformer}, a network
+that I fine-tuned on synthetic images.
 
-\emph{Detection.} YOLO26~\cite{jocher2026yolo26} is the current Ultralytics
-detector, built around an end-to-end head for fast CPU inference.
-RF-DETR~\cite{robinson2026rfdetr} is a real-time detection transformer on a
-DINOv2 backbone. CenterNet~\cite{zhou2019objects} treats each object as the
-peak of a heatmap at its centre. Section~\ref{sec:e1} compares YOLO26 and
-RF-DETR on the robot's classes, and the box head of HydraNet-lite
-(Section~\ref{sec:e4}) is a small CenterNet.
+\textbf{Object detection:} YOLO26~\cite{jocher2026yolo26} is the newest
+detector from Ultralytics and is designed for fast inference on CPUs.
+RF-DETR~\cite{robinson2026rfdetr} is a detection transformer, also designed
+to run in real time, built on a DINOv2 backbone.
+CenterNet~\cite{zhou2019objects} predicts a heatmap with one peak at the
+centre of each object, and then predicts the object's width and height at
+that peak. In Section~\ref{sec:e1} I compare YOLO26 and RF-DETR on the
+robot's four object classes: doors, room signs, obstacles and people. The
+part of my shared model that predicts boxes (Section~\ref{sec:e4}) is a small
+CenterNet.
 
-\emph{Depth.} MiDaS~\cite{ranftl2022midas} trains on mixed datasets with a
-loss that ignores scale and shift, and most zero-shot depth models since then
-predict relative depth. Depth Anything V2~\cite{yang2024depthv2} trains a
-teacher on synthetic data, labels real images with it, and distils small
-students. My depth student (Section~\ref{sec:e3}) does the same at a much
-smaller size, using the distillation of
-Hinton et al.~\cite{hinton2015distilling}. Depth Anything 3~\cite{lin2026depth3}
-recovers geometry from any number of views; I use it on single images.
+\textbf{Depth estimation:} MiDaS~\cite{ranftl2022midas} is trained on a mix
+of datasets with a loss that ignores the scale and shift of the predicted
+depth. Most depth models since then predict relative depth, which is correct
+only up to an unknown scale and shift. Depth Anything
+V2~\cite{yang2024depthv2} is built in three steps. A large teacher model is
+trained on synthetic images, its predictions on real photos are used as
+labels, and small student models are trained on those labels. My depth
+student (Section~\ref{sec:e3}) is built the same way at a much smaller size,
+with the distillation method of Hinton et al.~\cite{hinton2015distilling}.
+Depth Anything 3~\cite{lin2026depth3} estimates 3D geometry from any number
+of views, and I run it on single images.
 
-\emph{Shared backbones.} Tesla's HydraNet, known only from public talks, runs
-many task heads on one backbone to save computation. Kendall
-et~al.~\cite{kendall2018multitask} weigh the tasks' losses by learned
-uncertainty. Section~\ref{sec:e4} tests the same idea with one small backbone on a CPU budget.
+\textbf{Shared backbones:} Tesla's HydraNet, described only in public talks,
+runs one backbone network whose features are used by many small output
+networks, one per task. This saves computation, because the backbone runs
+once per image. Kendall et al.~\cite{kendall2018multitask} weight each task's
+loss by an uncertainty term that is trained with the network. In
+Section~\ref{sec:e4} I test one small shared backbone under a CPU budget.
 
-\emph{Navigation.} Nav2~\cite{macenski2020marathon} builds costmaps from range
-sensors and plans on them, and the robot uses its Smac
-planner~\cite{macenski2024smac} and MPPI controller~\cite{williams2018mppi}
-(Section~\ref{sec:system}). Its costmaps expect a laser scan or a depth camera.
-I give them depth that the models predict from one colour image instead, and
-Section~\ref{sec:monitor} adds a monitor that stops the robot when the camera
-has not seen floor along its stopping path.
+\textbf{Navigation:} Nav2~\cite{macenski2020marathon} is the navigation
+software of ROS~2. It plans paths on costmaps, which are grids that mark
+where obstacles are, and it normally fills them from a laser scanner or a
+depth camera. My robot uses Nav2's Smac planner~\cite{macenski2024smac} and
+MPPI controller~\cite{williams2018mppi} (Section~\ref{sec:system}). I fill
+the costmaps instead with depth that my models predict from a single colour
+image. In Section~\ref{sec:monitor} I add a safety monitor that stops the
+robot unless the camera's latest view shows clear floor over the distance the
+robot needs to stop.
 
 \section{System}
 \label{sec:system}
 
-The robot runs in MuJoCo and is driven through ROS~2
-Jazzy~\cite{macenski2022ros2} and Nav2~\cite{macenski2020marathon}. All logic
-that does not need ROS sits in one Python package with its own tests: the
-world generator, the simulator wrapper, geometry, perception and evaluation.
-The ROS nodes only wrap it, so the same code runs in the robot, the data
-engine, training and the harness. Figure~\ref{fig:system} shows the nodes
-and the messages between them.
+The robot is simulated in MuJoCo and controlled through ROS~2
+Jazzy~\cite{macenski2022ros2} and Nav2~\cite{macenski2020marathon}. I wrote
+all code that does not need ROS as one Python package. It holds the floor plan
+generator, the code that advances the simulation and reads the camera, the
+geometry, the perception models and the evaluation code. Each ROS node, a
+separate process that exchanges messages with the others, is a thin wrapper
+that calls this package. The robot, the data engine, the training scripts and
+the evaluation therefore all run the same code. Figure~\ref{fig:system} shows
+the nodes and the messages between them.
 
 \begin{figure}[t]
 \centering
 \input{figures/system.tex}
-\caption{The running system. The camera models (blue) turn each image into
-obstacle points for Nav2's local costmap and a floor mask for the safety
-monitor (orange). Green: planning; sand: the simulator. The monitor passes Nav2's velocity commands to the robot or stops
-them. The simulator also sends odometry and transforms to every node, which
-the figure leaves out.}
+\caption{The running system. The perception models (blue) turn each camera
+image into obstacle points for Nav2's local costmap and into a floor mask for
+the safety monitor (orange). Planning is green and the simulator is brown.
+The monitor either passes Nav2's velocity commands on to the robot or stops
+the robot. The simulator also sends every node the robot's odometry, which is
+its position and speed, and the coordinate transforms, which give the
+positions of the robot, its camera and the map relative to each other. These
+arrows are left out of the figure to keep it readable.}
 \label{fig:system}
 \end{figure}
 
 \subsection{World and Robot}
 
-The world is built from the seeded floor plans of Section~\ref{sec:data}. The
-robot is a planar base, one body with joints that slide along $x$ and $y$ and
-turn about $z$, driven by velocity actuators. The simulator turns Nav2's
-command, a forward speed $v$ and a turn rate $\omega$, into
-$\dot x = v\cos\psi$, $\dot y = v\sin\psi$ and $\dot\psi = \omega$. I chose
-this over modelled wheels because wheel slip would add its own error to every
-speed test. Speeds are clamped at 3\,m/s, and a watchdog stops the robot when
-no command arrives for 0.3\,s. A forward camera at 0.5\,m renders RGB and
-depth at $320\times240$.
+Each world is built from a floor plan that my generator creates from a random
+seed (Section~\ref{sec:data}). The robot is one rigid body with three joints,
+which let it slide along $x$ and $y$ and turn about $z$. Each joint is moved at
+a commanded speed by a velocity actuator, MuJoCo's model of a speed-controlled
+motor. Nav2 sends a forward speed $v$ and a turn rate $\omega$, and the
+simulator converts them into $\dot x = v\cos\psi$, $\dot y = v\sin\psi$ and
+$\dot\psi = \omega$, where $\psi$ is the robot's heading. I chose this model
+over simulated wheels because wheel slip would add its own error to every
+speed test. Speed is limited to 3\,m/s, and the robot is stopped if no command
+arrives for 0.3\,s. A forward-facing camera, 0.5\,m above the floor, renders
+colour images and depth maps at $320\times240$ pixels.
 
 \subsection{Navigation}
 
-A simulator node publishes the clock, odometry, transforms, the camera image,
-depth and calibration, and it takes velocity commands. Nav2 plans with the
-Smac 2D planner~\cite{macenski2024smac} and follows the path with the MPPI
-controller~\cite{williams2018mppi}. Its global map is generated from the same
-floor plan as the world, and the robot's pose comes from the simulator. A
-camera-only robot would need visual localization, which I assume and do not
-test. A mission node turns a request such as ``go to room 103'' into a goal
-pose in front of that room's door.
+A simulator node publishes the simulated clock, the robot's odometry and
+coordinate transforms, and the camera's colour image, ground-truth depth and
+calibration. It receives velocity commands in return. Nav2 plans a path with
+its Smac 2D planner and follows it with its MPPI controller. Nav2's global
+costmap is drawn from the same floor plan as the world, and the robot's
+position is taken from the simulator. A real robot with only a camera would
+have to estimate its own position from the images. I left that problem out of
+this project and gave the robot its true position. A mission node converts a
+request such as ``go to room 103'' into a goal position and heading in front
+of that room's door.
 
-Clutter is left off the global map, so the robot can only learn about it
-through the camera. A perception node turns depth into a point cloud in the
-robot's frame and feeds Nav2's local costmap. The depth comes either from the
-simulator, exactly, or from the camera models (Section~\ref{sec:loop}).
+Furniture, boxes and people are not on the global costmap, so they can be
+detected only through the camera. A perception node converts each depth map
+into a point cloud in the robot's coordinate frame. Those points are marked as
+obstacles in Nav2's local costmap, a small grid around the robot that is
+updated from sensors. The depth is either the simulator's ground-truth depth
+or the depth that my models predict from the colour image
+(Section~\ref{sec:loop}).
 
 \section{Synthetic Data Engine}
 \label{sec:data}
 
-With each camera image, MuJoCo~\cite{todorov2012mujoco} also renders depth
-and the id of the geometry seen at each pixel. The floor mask is the set of
-pixels whose id is the floor. Each labelled object owns a set of geometries,
-and its box is the tight extent of their visible pixels.
+My data engine is a program that builds random office floors in MuJoCo and
+renders camera images inside them, together with their labels. Along with
+each colour image, MuJoCo renders a depth map and an id map, which gives the
+id number of the MuJoCo shape that is visible at each pixel. The floor mask is
+the set of pixels where the floor is visible. Each labelled object, such as a
+door, is made of several shapes. Its bounding box is drawn around all the
+pixels where any of those shapes is visible. I rendered two versions of the
+data, v9 and v10, which differ in their furniture (Section~\ref{sec:people}).
 
 \subsection{Worlds}
 
-Each floor plan is generated from an integer seed. It has a hallway
-1.8--3.0\,m wide between two rows of rooms, 2 to 6 rooms on a side, each room
-3.0--4.5\,m wide and 3.0--5.0\,m deep. Every room has a framed door
-0.9--1.2\,m wide and a number sign beside it on the hallway side. Train,
-validation and test draw seeds from ranges that do not overlap, so no model is
-tested on a layout it trained on.
+Each floor plan is generated from a random seed. A plan has a hallway
+1.8--3.0\,m wide between two rows of rooms, with 2 to 6 rooms on each side.
+Each room is 3.0--4.5\,m wide and 3.0--5.0\,m deep. Every room has a framed
+door 0.9--1.2\,m wide, with a room-number sign beside it on the hallway side.
+I split the floor plans into training, validation and test sets, and no floor
+plan appears in more than one set.
 
 \subsection{Randomization}
 
@@ -224,36 +268,40 @@ tested on a layout it trained on.
 \centering
 % From tools/report_engine.py: v10 val frames, picked by rule.
 \includegraphics[width=\textwidth]{figures/engine.pdf}
-\caption{Four validation frames from the data engine, each picked as the
-extreme of one randomization: the lowest camera, the highest, the most glass
-in the hallway front and the dimmest light. Top: the frame with its boxes.
-Bottom: its floor mask (blue). The frames are $320\times240$, as the robot's
-camera sees them.}
+\caption{Four validation frames from the data engine. Each one is the most
+extreme frame for one randomized property: the lowest camera, the highest
+camera, the most glass along the hallway and the dimmest light. Top: each
+frame with its bounding boxes. Bottom: its floor mask in blue. The frames are
+$320\times240$ pixels, the size of the robot's camera images.}
 \label{fig:engine}
 \end{figure*}
 
-Following domain randomization~\cite{tobin2017domain}, each plan draws its
-own materials and lighting, and each frame its own camera
-(Table~\ref{tab:randomization}, Figure~\ref{fig:engine}). Camera heights run from 0.3 to 1.6\,m. The
-robot's camera sits at 0.5\,m, and the upper end matches a phone held at the
-chest, which is how I took the real photos. Each floor uses one of four
-patterns. Walls, doors and furniture get muted colours in four plans out of
-five and any colour in the fifth. Half the plans replace part of the hallway
-front with glass, as on the campus floors; it is see-through in the image and
-counts as wall in the labels. Signs use six stroke fonts, and I redraw the
-plate and text colours until their luma differs by at least 0.4. The camera
-effects run in the order a real sensor applies them. Blur comes first, then
-gain and noise, gamma, and JPEG compression.
+Following domain randomization~\cite{tobin2017domain}, I randomize the
+materials and the lighting once per floor plan, and the camera once per frame
+(Table~\ref{tab:randomization}, Figure~\ref{fig:engine}). The camera height
+ranges from 0.3 to 1.6\,m. The robot's camera is at 0.5\,m, and 1.6\,m is
+about the height of a phone held at the chest, which is how I took the real
+photos. Each floor has one of four patterns. In four plans out of five, the
+walls, doors and furniture have muted colours, and in the fifth they can have
+any colour. In half the plans, part of the wall between the hallway and the
+rooms is made of glass, as on the campus floors. The glass is see-through in
+the image, but in the labels it is part of the wall. The room signs use six
+single-line fonts. I redraw the colours of each sign's plate and text until
+their brightness (luma) differs by at least 0.4 on a scale of 0 to 1. The
+camera effects are applied in the same order as in a physical camera: blur
+first, then gain and noise, then gamma, then JPEG compression.
 
-The engine also checks each camera pose. In the first version the camera
-could stand anywhere with 0.35\,m of clearance, and up to 10\% of frames showed
-less than 2\% floor because the camera faced a wall from half a metre away.
-Each pose now needs open floor for at least 1\,m beyond the point where the
-bottom of the view meets the floor. With this check, none of 10{,}000 frames
-had under 2\% floor.
+I also check each camera position before rendering. In the first version,
+the camera could be placed anywhere with 0.35\,m of clearance around it. In up
+to 10\% of frames the floor covered less than 2\% of the image, because the
+camera faced a wall from half a metre away. Each camera position now needs at
+least 1\,m of open floor beyond the point where the bottom edge of the image
+meets the floor. With this check, the floor covered at least 2\% of the image
+in all 10{,}000 frames.
 
 \begin{table}[t]
-\caption{What the data engine randomizes}
+\caption{Properties that the data engine randomizes, per frame or per floor
+plan}
 \label{tab:randomization}
 \centering
 \small
@@ -283,36 +331,41 @@ plan & sign contrast & luma $\ge 0.4$ \\
 
 \subsection{Labels}
 
-Depth is saved as 16-bit millimetres along the optical axis. Sim frames label
-three of the four box classes: obstacle, door and room sign. The boxes need
-two extra renders of the same frame. One hides the glass, and an obstacle
-behind a glass wall then still gets a box. The other puts an invisible panel
-in every doorway. Without it an open door is a hole with no pixels of its own.
-A box covers only the visible part of an object, and objects with fewer than
-40 visible pixels get none.
+Depth is saved in millimetres as 16-bit integers, measured along the camera's
+viewing axis. The synthetic images are labelled with three of the four object
+classes: obstacles, doors and room signs. To get the bounding boxes, I render
+each frame two extra times. In the first extra render the glass is hidden, so
+that obstacles behind a glass wall are still labelled. In the second, an
+invisible panel fills every doorway. Without this panel an open doorway would
+not have any pixels of its own, and its door could not be labelled. A bounding
+box covers only the visible part of an object, and objects with fewer than 40
+visible pixels are not labelled.
 
 \subsection{People and Furniture}
+\label{sec:people}
 
-The simulator has no people, and I took the person class from COCO
-2017~\cite{lin2014coco}: 5{,}000 training and 500 validation images, each
-with a person of at least $32\times32$\,px. In these images I relabelled
-chairs, couches, tables, benches, bags, plants, beds, fridges and bicycles as
-obstacles. Left as background, they would train the detector to ignore real
-furniture. COCO has no class for doors or room signs, and the doors in its
-photos stay background.
+The simulator does not contain people, so I took the person class from COCO
+2017~\cite{lin2014coco}. I used 5{,}000 training and 500 validation images,
+each with a person at least $32\times32$ pixels in size. In these images I
+gave chairs, couches, tables, benches, bags, plants, beds, fridges and
+bicycles the obstacle label. If they were left unlabelled, the detector would
+be trained to ignore furniture. COCO does not have a class for doors or room
+signs, so the doors in its photos are left unlabelled.
 
-I rendered two versions of the data. Floor models trained on the first, v9,
-marked real counters, desks and beds as floor (Section~\ref{sec:e2}). This is
-because in v9 every floor was textured and all clutter was plain-coloured
-boxes, so texture alone separated floor from the rest. v10 adds tables, a top
-on four legs with floor visible beneath, and desks, a top on two side panels.
-Table tops and boxes take their textures from the floor's own families, and in
-a quarter of the plans one furniture surface copies the floor exactly.
-Table~\ref{tab:datasets} gives the sizes. Rendering 10{,}000 frames takes
-about 25 minutes on the M1.
+The floor models that I trained on v9 predicted that counters, desks and beds
+in real photos were part of the floor (Section~\ref{sec:e2}). In v9, every
+floor had a texture and every obstacle was a plain-coloured box, so the
+texture alone was enough to tell the floor apart from everything else. In v10
+I added two kinds of furniture. Each table is a flat top on four legs, with
+the floor visible beneath it, and each desk is a top on two side panels. The
+table tops and the boxes are given textures from the same families of
+patterns as the floor. In a quarter of the plans, one piece of furniture has
+exactly the same texture as the floor. Table~\ref{tab:datasets} gives the size
+of each dataset. Rendering 10{,}000 frames takes about 25 minutes on the M1.
 
 \begin{table}[t]
-\caption{Rendered datasets: frames and boxes per split}
+\caption{Rendered datasets: the number of frames and of labelled boxes in each
+set}
 \label{tab:datasets}
 \centering
 \small
@@ -532,7 +585,7 @@ mAP against latency. The HydraNet-lite row is the shared model's box head
 \input{tables/e1.tex}
 \end{table*}
 
-RF-DETR Nano transferred to real images far better than YOLO26n, and only
+On real images RF-DETR Nano was far more accurate than YOLO26n, but only
 YOLO26n fit the budget (Table~\ref{tab:e1}). On sim both were near the
 ceiling, at 0.962 and 0.933 mAP, with every class above 0.89. On COCO RF-DETR
 found people at 0.806 AP against YOLO26n's 0.655, and real furniture at 0.437
@@ -543,8 +596,8 @@ pattern, and there too the model on DINOv2 features did better on real images
 than the one trained end to end.
 
 YOLO26n ran in 21\,ms per image, inside the budget on its own, and RF-DETR
-Nano in 246\,ms, almost five times over it. The budget rule picks YOLO26n,
-and I accept its lower AP on real people. The real photos
+Nano in 246\,ms, almost five times over it. I chose YOLO26n because it fits
+the budget, and accepted its lower AP on real people. The real photos
 (Section~\ref{sec:real}) report person and obstacle recall separately to
 measure that loss. The real photos also test whether COCO's unlabelled doors hurt
 door AP in hallways. YOLO26n is AGPL-3.0, while the rest of the
