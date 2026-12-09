@@ -59,9 +59,6 @@ CLAUDE.md
 uv.lock
 .venv/
 
-# The report PDF changes on every build; commit the final one with
-# git add -f docs/report/main.pdf.
-/docs/report/main.pdf
 # LaTeX build leftovers (latexmk, or tectonic with --keep-logs).
 /docs/report/*.aux
 /docs/report/*.fdb_latexmk

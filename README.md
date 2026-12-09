@@ -10,7 +10,8 @@ real hallway photos. ROS 2 and Nav2 plan and steer, and a safety monitor stops
 the robot unless the camera's latest view shows clear floor over the distance
 the robot needs to stop. Everything runs on an 8 GB M1 MacBook Air. I built it
 as my final project for CS5330 (Pattern Recognition and Computer Vision) at
-Northeastern University; the write-up is in [docs/report](docs/report/main.tex).
+Northeastern University; the write-up is in
+[docs/report/main.pdf](docs/report/main.pdf).
 
 ![The robot driving to room 103: its camera, depth and detections on the left, and Nav2's costmap and planned path on the right](docs/images/drive.gif)
 
