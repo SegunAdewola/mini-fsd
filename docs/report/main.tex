@@ -383,47 +383,54 @@ v10 & test & 500 & 633 & 620 & 256 \\
 \end{tabular}
 \end{table}
 
-\section{Evaluation Harness and Edge Budget}
+\section{Evaluation and the Latency Budget}
 \label{sec:harness}
 
-I measured every model with one program, the harness. A candidate is any
-function from an RGB image to its task's output: a floor mask, a depth map up
-to scale, or a list of boxes. The harness runs it over a dataset, scores and
-times each call, and appends the result to a log with the git commit it ran
-from. The tables in this report are generated from that log.
+I measured every model with the same evaluation program. It accepts any model
+that takes a colour image and returns its task's output, which is a floor
+mask, a depth map up to an unknown scale, or a list of bounding boxes. The
+program runs the model on every image in a dataset and scores and times each
+image. It saves the results to a log, together with the git commit of the
+code that produced them. I generated the model comparison tables
+(Tables~\ref{tab:e2} to~\ref{tab:e3}) from that log.
 
 \subsection{Datasets and Metrics}
 
-Models are picked on validation data only (Table~\ref{tab:evalsets}). Real
-indoor images come from NYU Depth V2~\cite{silberman2012indoor}, cut to the
-crop of Eigen et~al.~\cite{eigen2014depth}. Its official test split is used
-once, for final numbers. To choose between models I hold out 200 images from
-its training split, picked with a fixed seed. A separate set of 100 images
-from the same split fits the depth scale.
+I chose models on validation data only (Table~\ref{tab:evalsets}). For real
+photos of indoor scenes I used the NYU Depth V2
+dataset~\cite{silberman2012indoor}, cropped to the region that Eigen
+et~al.~\cite{eigen2014depth} use. I reserved its official test set for the
+final results. To choose between models, I set aside 200 images from its
+training set, chosen at random with a fixed seed. I used another 100 images
+from the training set to fit the depth scale, which is described below.
 
-Floor segmentation is scored by intersection over union. With $P_i$ the
-pixels a model calls floor in image $i$ and $G_i$ the labelled floor, I sum
-over the whole dataset before dividing,
+I score floor segmentation by intersection over union (IoU). Let $P_i$ be the
+predicted floor pixels in image $i$ and $G_i$ the labelled floor pixels. I sum
+over the whole dataset before dividing:
 \begin{equation}
 \mathrm{IoU} = \frac{\sum_i |P_i \cap G_i|}{\sum_i |P_i \cup G_i|},
 \label{eq:iou}
 \end{equation}
-and a large floor therefore weighs more than a small one. Pixels that NYUv2
-leaves unlabelled are ignored. Detection uses mean average precision at IoU
-0.5, computed the PASCAL VOC way with all-point
-interpolation~\cite{everingham2010pascal}; COCO's crowd regions count as
-neither hits nor misses. Depth models predict disparity $p$ up to an
-unknown scale $s$ and shift $t$, so depth in metres is
+Images with more floor pixels therefore count for more. Unlabelled pixels in
+NYUv2 are ignored. I score detection by mean average precision (mAP) at an
+IoU of 0.5, computed as in PASCAL VOC with all-point
+interpolation~\cite{everingham2010pascal}. COCO's crowd regions are ignored,
+so a detection inside one is neither a hit nor a miss.
+
+The depth models predict disparity $p$, the inverse of depth, which is correct
+only up to an unknown scale $s$ and shift $t$. Depth in metres is then
 \begin{equation}
 \hat{z} = \frac{1}{s\,p + t},
 \label{eq:fit}
 \end{equation}
-with $s$ and $t$ found by least squares between $s\,p + t$ and $1/z$ on the
-pixels with ground truth $z$. I fit them in two ways. The
-per-image fit uses each image's own ground truth. No robot has that while
-driving, and this fit is an upper bound. The global fit is computed once on
-the 100 fit images and applied unchanged to every test image, as a robot could
-do. Over the $N$ valid pixels of an image, I report for both
+where $s$ and $t$ are found by least squares between $s\,p + t$ and $1/z$ on
+the pixels that have a ground-truth depth $z$. I fit $s$ and $t$ in two ways.
+The per-image fit uses each image's ground-truth depth. A robot does not have
+this depth while driving, so the per-image fit gives an upper bound on
+accuracy. The global fit uses one scale and one shift for every image. I
+compute them once from the 100 fit images, and a robot could do the same
+before it starts driving. For both fits, over the $N$ pixels of an image that
+have ground-truth depth, I report
 \begin{equation}
 \begin{aligned}
 \mathrm{AbsRel} &= \frac{1}{N} \sum_j \frac{|\hat{z}_j - z_j|}{z_j}, \\
@@ -432,10 +439,12 @@ do. Over the $N$ valid pixels of an image, I report for both
 \end{aligned}
 \label{eq:depth}
 \end{equation}
-each averaged over images. Lower AbsRel is better, and higher $\delta_1$.
+and average each over the images. AbsRel is the mean relative error, and
+$\delta_1$ is the fraction of pixels whose predicted depth is within 25\% of
+the true depth. A lower AbsRel is better, and a higher $\delta_1$ is better.
 
 \begin{table}[t]
-\caption{Evaluation sets}
+\caption{The datasets used to evaluate the models}
 \label{tab:evalsets}
 \centering
 \small
@@ -443,34 +452,35 @@ each averaged over images. Lower AbsRel is better, and higher $\delta_1$.
 \toprule
 Set & Images & Used for \\
 \midrule
-NYUv2 test & 654 & final real-image numbers, once \\
-nyuv2-val & 200 & picking floor and depth models \\
-nyuv2-fit & 100 & the global depth scale and shift \\
-v9, v10 val & 500 each & sim validation \\
+NYUv2 test & 654 & final numbers on real photos \\
+nyuv2-val & 200 & choosing floor and depth models \\
+nyuv2-fit & 100 & fitting the global depth scale \\
+v9, v10 val & 500 each & synthetic validation \\
 COCO people val & 500 & the person class \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{The Edge Budget}
+\subsection{The Latency Budget}
 
-Perception gets two CPU threads of the M1. The harness sets the OpenMP and
-BLAS thread variables to 2 before any model library loads, then caps PyTorch,
-OpenCV and ONNX Runtime at 2 as well. Latency is wall-clock time per image,
-with pre- and postprocessing, after one warm-up call. I report the median
-(p50) and the 95th percentile (p95). The budget is 50\,ms for the whole
-perception stack, which gives 20 frames a second.
+The perception models run on two of the M1's CPU threads. Before loading any
+model library, I set the thread limits of OpenMP and BLAS to 2, and I then set
+the same limit in PyTorch, OpenCV and ONNX Runtime. Latency is the wall-clock
+time per image, including pre- and postprocessing, measured after one warm-up
+run. I report the median (p50) and the 95th percentile (p95). The budget is
+50\,ms for all three perception models together, which gives 20 frames a
+second.
 
-The laptop has no fan, and a model timed early in a long session ran up to
-40\% faster than the same model timed hours later. For this reason I timed
-all models again in one session on a cool machine, and two runs of one
-architecture then agreed to 0.1\,ms. Depth Anything~3 ran only on a cloud GPU
-(Section~\ref{sec:e3}), so I scored it from saved predictions and left its
-latency blank.
+The laptop does not have a fan, so it slows down as it heats up. A model timed
+early in a long session ran up to 40\% faster than the same model timed hours
+later. For this reason I timed all the models again in one session on a cool
+machine. Two trained models with the same architecture then agreed to within
+0.1\,ms. Depth Anything~3 ran only on a cloud GPU (Section~\ref{sec:e3}), so I
+scored it from saved predictions and left its latency blank.
 
-I pick the most accurate model that fits the budget. Each experiment also
-shows the Pareto front, the candidates for which no other is both at least as
-accurate and at least as fast.
+I chose the most accurate model that fit the budget. Each experiment also
+shows the Pareto front, which is the set of models that no other model beats
+in both accuracy and speed.
 
 \section{Experiments}
 \label{sec:experiments}
@@ -478,105 +488,120 @@ accurate and at least as fast.
 \subsection{Floor Segmentation}
 \label{sec:e2}
 
-Floor segmentation decides where the robot may drive. I compared a network
-fine-tuned end to end on sim with a linear probe on frozen foundation
-features. My hypothesis was that the frozen features would transfer to real
-rooms better.
+The floor mask is used in two places. The depth scale is fitted on its pixels
+in every frame, and the safety monitor checks it before the robot moves
+forward. I compared a network fine-tuned end to end on synthetic images with a
+linear probe on frozen DINOv2 features. My hypothesis was that the frozen
+features would do better on real photos.
 
-\emph{SegFormer-B0}~\cite{xie2021segformer} starts from its ImageNet encoder
-(3.7\,M parameters) with a new two-class head and trains end to end at
-$320\times240$. It uses AdamW with a learning rate of $6\times10^{-5}$ on the
-encoder and ten times that on the head, decayed linearly over 20 epochs.
-Horizontal flips are the only augmentation, since the data engine already
-randomizes looks and cameras. \emph{DINOv2-S}~\cite{oquab2023dinov2} keeps
-its ViT-S/14 backbone frozen. Only the linear probe from the DINOv2 paper
-trains. It is batch norm and a $1\times1$ convolution on the patch tokens of
-the last four blocks, 6{,}146 weights in all. It trains for 10 epochs at
-$238\times322$, which gives a $17\times23$ patch grid. Each model trained in under 30 minutes on a
-T4.
+For \emph{SegFormer-B0}~\cite{xie2021segformer}, I started from its encoder
+trained on ImageNet, which has 3.7\,M parameters, and added a new output layer
+with two classes. I trained the whole network at $320\times240$ with AdamW,
+using a learning rate of $6\times10^{-5}$ for the encoder and ten times that
+for the new layer, decayed linearly over 20 epochs. Horizontal flips were the
+only augmentation, because the data engine already randomizes the textures,
+the lighting and the camera. For \emph{DINOv2-S}~\cite{oquab2023dinov2}, I
+kept its ViT-S/14 backbone frozen. This backbone is a small vision transformer
+that splits the image into patches of $14\times14$ pixels and outputs one
+feature vector, called a patch token, for each patch. Only the linear probe
+from the DINOv2 paper was trained. It is a batch normalization followed by a
+$1\times1$ convolution on the patch tokens of the last four transformer
+blocks, with 6{,}146 weights in all. I trained it for 10 epochs at
+$238\times322$, which gives a grid of $17\times23$ patches. Training each model
+took under 30 minutes on a T4 GPU.
 
 \begin{table*}[t]
-\caption{Floor segmentation. IoU, precision and recall on 200 held-out
-NYUv2 images; IoU on the sim validation sets; latency on the M1 with two
-threads. $^\dagger$: on the Pareto front of nyuv2-val IoU against latency.}
+\caption{Floor segmentation. IoU, precision and recall on the 200 NYUv2
+validation images (nyuv2-val), IoU on the synthetic validation sets, and
+latency on the M1 with two threads. $^\dagger$: on the Pareto front of
+nyuv2-val IoU against latency.}
 \label{tab:e2}
 \centering
 \small
 \input{tables/e2.tex}
 \end{table*}
 
-The fine-tuned network won on sim and frozen DINOv2 won on real rooms
-(Table~\ref{tab:e2}). On sim validation SegFormer reached 0.99 IoU against
-DINOv2's 0.96. On NYUv2, trained on v9, SegFormer reached 0.367, barely above
-the classical region-growing baseline at 0.333, while DINOv2 reached 0.466.
-SegFormer marked 21\% of each image as floor when the true share is 11\%, and
-only 42\% of what it called floor was floor. It called a kitchen counter, a
-bed and the shelves over a desk floor (Figure~\ref{fig:e2-overlays}). In v9
-every floor was textured and every obstacle a flat colour, and SegFormer
-learned to use texture as the cue. DINOv2 erred the other way and
+The fine-tuned network scored higher on synthetic images, and the probe on
+frozen DINOv2 features scored higher on real photos (Table~\ref{tab:e2}). On
+the synthetic validation set, SegFormer reached 0.99 IoU against 0.96 for
+DINOv2. On NYUv2, after training on v9, SegFormer reached 0.367. This is
+barely above the 0.333 of the classical baseline, which grows a floor region
+from the bottom centre of the image and stops at strong edges. DINOv2
+reached 0.466. SegFormer predicted floor on 21\% of each image, while the
+floor covers 11\% on average, and only 42\% of its predicted floor pixels
+were floor. It predicted floor on a kitchen counter, a bed and the shelves
+above a desk (Figure~\ref{fig:e2-overlays}). In v9 every floor had a texture
+and every obstacle was a flat colour, so a texture on a surface was enough for
+SegFormer to predict floor there. DINOv2 made the opposite kind of error, and
 missed more floor than it wrongly added.
 
 I then retrained both models on v10, which adds furniture
-(Section~\ref{sec:data}). SegFormer gained the most, from 0.367 to 0.482 IoU
+(Section~\ref{sec:data}). SegFormer improved the most, from 0.367 to 0.482 IoU
 and from 0.42 to 0.55 precision. DINOv2 rose from 0.466 to 0.516, with higher
-precision and recall, and stayed the best model on real rooms. Sim IoU
-moved by at most 0.005 (Table~\ref{tab:e2}). Only the real validation images
-showed the gain.
+precision and recall, and remained the best model on real photos. On the
+synthetic validation sets, the IoU changed by at most 0.005
+(Table~\ref{tab:e2}), so only the NYUv2 validation images showed the gain.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/e2-overlays.pdf}
-\caption{Floor predictions on three held-out NYUv2 images. Blue: floor found.
-Orange: floor called where there is none. Unshaded: floor missed. Trained on
-v9, SegFormer calls a counter, a bed and desk shelves floor (the third room
-has no floor in view). Trained on v10, which adds furniture, SegFormer makes fewer
-of these errors, and frozen DINOv2 on v10 fewer again. Neither removes them
-all.}
+\caption{Floor predictions on three NYUv2 validation images. Blue: floor that
+the model found. Orange: wrongly predicted floor. Unshaded: floor that the
+model missed. After training on v9, SegFormer predicts floor on a counter, a
+bed and desk shelves. The third photo does not show any floor. After training
+on v10, which adds furniture, SegFormer makes fewer of these errors, and
+DINOv2 on v10 makes fewer still. Neither model removes all of them.}
 \label{fig:e2-overlays}
 \end{figure*}
 
 No learned floor model met the 50\,ms budget. DINOv2-S took 80\,ms per image
 and SegFormer-B0 127\,ms, against 3\,ms for the classical baseline
-(Figure~\ref{fig:e2-front}). DINOv2 was faster despite six times the
-parameters. I did not profile why. One likely reason is that SegFormer's
-decoder works on a feature map a quarter of the input's size, while DINOv2's
-head is one convolution on a $17\times23$ grid. I kept DINOv2 on v10 as the
-floor model. Section~\ref{sec:e6} fits it into the budget together with the
-detector and the depth model.
+(Figure~\ref{fig:e2-front}). DINOv2 was faster even though it has six times as
+many parameters. I did not profile the two models, but one likely reason is
+that SegFormer's decoder works on a feature map a quarter of the input's
+size, while the DINOv2 probe is one convolution on a $17\times23$ grid. I kept
+DINOv2 trained on v10 as the floor model. Section~\ref{sec:e6} describes how I
+fit it into the budget together with the detector and the depth model.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/e2-front.pdf}
-\caption{Floor IoU on nyuv2-val against median latency on the M1 (log
-scale). Filled points are the Pareto front; the dashed line is the 50\,ms
-budget.}
+\caption{Floor IoU on the NYUv2 validation images against median latency on
+the M1, on a log scale. Filled points are on the Pareto front, and the dashed
+line marks the 50\,ms budget.}
 \label{fig:e2-front}
 \end{figure}
 
 \subsection{Object Detection}
 \label{sec:e1}
 
-The detector finds doors and room signs for the mission, and obstacles and
-people for the costmap. I compared a convolutional detector with a
-transformer. \emph{YOLO26n}~\cite{jocher2026yolo26} is the smallest model of
-the current Ultralytics family. \emph{RF-DETR Nano}~\cite{robinson2026rfdetr}
-is a detection transformer on a DINOv2 backbone. Both start from their COCO
-weights and train at $320\times320$ on four classes, using v10 train and the
-5{,}000 COCO person images. Each follows its library's default recipe. YOLO26n
-trained for 40 epochs (9 minutes on a V100) and RF-DETR Nano for 20 (34
-minutes).
+The detector finds doors and room signs for the mission node, and obstacles
+and people for the costmap. I compared a convolutional detector with a
+detection transformer. \emph{YOLO26n}~\cite{jocher2026yolo26} is the smallest
+model in the current Ultralytics family. \emph{RF-DETR
+Nano}~\cite{robinson2026rfdetr} is a detection transformer built on a DINOv2
+backbone. I started both from their COCO weights and trained them at
+$320\times320$ on the four classes, using the v10 training set and the
+5{,}000 COCO person images. I used each library's default training recipe. I
+trained YOLO26n for 40 epochs, which took 9 minutes on a V100 GPU, and
+RF-DETR Nano for 20 epochs, which took 34 minutes.
 
-I exported both to ONNX and scored them through ONNX Runtime on the M1 in the
-same harness. YOLO26n's export keeps the raw head, which outputs 2{,}100
-candidate boxes with class scores. My decoder runs class-aware non-maximum
-suppression on them at IoU 0.7, as Ultralytics' own validation does. RF-DETR returns 300 query boxes,
-needs no suppression and takes a stretched input instead of a letterboxed one.
+I exported both models to ONNX, a portable file format for trained networks,
+and scored them with ONNX Runtime on the M1. The exported YOLO26n outputs
+2{,}100 candidate boxes with class scores. My decoding code then applies
+class-aware non-maximum suppression at an IoU of 0.7, as Ultralytics' own
+validation code does. Non-maximum suppression keeps the highest-scoring box
+of each class and removes the boxes that overlap it. RF-DETR outputs 300
+boxes and does not need non-maximum suppression. It takes the input image
+stretched to its input size, while YOLO26n takes it letterboxed, which means
+resized with padding that keeps its aspect ratio.
 
 \begin{table*}[t]
-\caption{Detection. mAP at IoU 0.5, overall and per class, on the v10 sim
-validation set and on 500 held-out COCO person images; latency on the M1 with
-two threads through ONNX Runtime. $^\dagger$: on the Pareto front of v10 val
-mAP against latency. The HydraNet-lite row is the shared model's box head
+\caption{Detection. mAP at an IoU of 0.5, overall and for each class, on the
+v10 synthetic validation set and on 500 COCO validation images that contain
+people. Latency on the M1 with two threads through ONNX Runtime.
+$^\dagger$: on the Pareto front of v10 validation mAP against latency. The
+HydraNet-lite row is the box output of the shared model
 (Section~\ref{sec:e4}).}
 \label{tab:e1}
 \centering
@@ -585,43 +610,47 @@ mAP against latency. The HydraNet-lite row is the shared model's box head
 \input{tables/e1.tex}
 \end{table*}
 
-On real images RF-DETR Nano was far more accurate than YOLO26n, but only
-YOLO26n fit the budget (Table~\ref{tab:e1}). On sim both were near the
-ceiling, at 0.962 and 0.933 mAP, with every class above 0.89. On COCO RF-DETR
-found people at 0.806 AP against YOLO26n's 0.655, and real furniture at 0.437
-against 0.158. Both trained on the same 5{,}000 COCO images, which label
-real chairs and couches as obstacles, yet YOLO26n learned v10's boxes and
-tables far better than the real furniture. The floor models showed the same
-pattern, and there too the model on DINOv2 features did better on real images
-than the one trained end to end.
+On COCO photos RF-DETR Nano was far more accurate than YOLO26n, but only
+YOLO26n fit the budget (Table~\ref{tab:e1}). On synthetic images both scored
+high, at 0.962 and 0.933 mAP, with every class above 0.89 AP. On COCO, RF-DETR
+reached 0.806 AP on people against 0.655 for YOLO26n, and 0.437 on furniture
+against 0.158. I trained both detectors on the same 5{,}000 COCO images, in
+which chairs and couches carry the obstacle label. Even so, YOLO26n scored far
+higher on the synthetic boxes and tables of v10 than on the furniture in the
+COCO photos. The floor models showed the same pattern, because there too the
+model on DINOv2 features scored higher on real photos than the model trained
+end to end.
 
 YOLO26n ran in 21\,ms per image, inside the budget on its own, and RF-DETR
-Nano in 246\,ms, almost five times over it. I chose YOLO26n because it fits
-the budget, and accepted its lower AP on real people. The real photos
-(Section~\ref{sec:real}) report person and obstacle recall separately to
-measure that loss. The real photos also test whether COCO's unlabelled doors hurt
-door AP in hallways. YOLO26n is AGPL-3.0, while the rest of the
-project is Apache-2.0. Running it through ONNX keeps Ultralytics' code out of
-my runtime, but the trained model is still under AGPL-3.0.
+Nano in 246\,ms, almost five times the budget. I chose YOLO26n because it
+fits the budget, and accepted its lower AP on people. In
+Section~\ref{sec:real} I report the AP for people and for obstacles in my
+hallway photos separately, to measure that loss. The same photos show whether
+the unlabelled doors in the COCO images lower the door AP in hallways.
+YOLO26n is released under AGPL-3.0, while the rest of the project is under
+Apache-2.0. Because I run it through ONNX Runtime, the robot does not run any
+Ultralytics code, but the trained model is still under AGPL-3.0.
 
 \subsection{Depth Estimation}
 \label{sec:e3}
 
-The depth model gives the costmap its obstacles. Each pixel's depth places a
-point in front of the robot, and any point above the floor marks an obstacle. I
-first compared two zero-shot models without retraining them. \emph{Depth
-Anything V2-Small}~\cite{yang2024depthv2} runs at its training resolution, with
-a 518\,px short side. \emph{Depth Anything 3-Small}~\cite{lin2026depth3} needs
-libraries that clash with the rest of my environment, so I ran it once on a GPU
-and saved its predictions for the harness to read.
+The depth model's output places the obstacles in Nav2's local costmap. Each
+pixel's depth places a point in front of the robot, and every point above the
+floor becomes an obstacle cell in the costmap. I first compared two
+pretrained depth models as they were released, without any training on my
+data. I ran \emph{Depth Anything V2-Small}~\cite{yang2024depthv2} at its
+training resolution, with a short side of 518\,px. \emph{Depth Anything
+3-Small}~\cite{lin2026depth3} needs libraries that conflict with the rest of
+my environment. I ran it once on a GPU, saved its predictions and then scored
+them with the evaluation program.
 
 \begin{table*}[t]
-\caption{Depth. $\delta_1$ and AbsRel on 200 held-out NYUv2 images with
-one global scale and shift (what the robot could use) and with a fit per image
-(an upper bound), and $\delta_1$ per image on the v9 sim validation set.
-AbsRel is lower-better. Latency on the M1, two threads; Depth Anything 3 ran
-on a GPU and is untimed. $^\dagger$: on the Pareto front of global $\delta_1$
-against latency.}
+\caption{Depth. $\delta_1$ and AbsRel on the 200 NYUv2 validation images, with
+one global scale and shift, which a robot could use, and with a fit per
+image, which gives an upper bound. The last accuracy column is $\delta_1$ with
+a per-image fit on the v9 synthetic validation set. A lower AbsRel is better.
+Latency on the M1 with two threads. Depth Anything 3 ran on a GPU and was not
+timed. $^\dagger$: on the Pareto front of global $\delta_1$ against latency.}
 \label{tab:e3}
 \centering
 \footnotesize
@@ -629,84 +658,95 @@ against latency.}
 \input{tables/e3.tex}
 \end{table*}
 
-V2-Small did better on real rooms (Table~\ref{tab:e3}), with an AbsRel of 0.062
-against 0.078 when the scale is fitted per image, and 0.234 against 0.258 with
-the global fit. Depth Anything 3 did better on sim with the global fit, but I
-choose models on nyuv2-val, so V2-Small stayed. How the scale was fitted
-mattered far more than which model was used. Fitted per image, V2-Small was off
-by about 6\% on average. With one scale and shift for every image its error was
-nearly four times larger, because the scale of relative depth changes from
-image to image. A robot cannot fit each image against ground truth, but it can
-recover the scale from something it knows, such as the camera's height above
-the floor. The closed loop does this on every frame (Section~\ref{sec:loop}).
+V2-Small was more accurate on real photos (Table~\ref{tab:e3}). With the scale
+fitted per image, its AbsRel was 0.062 against 0.078, and with one global fit
+it was 0.234 against 0.258. Depth Anything 3 scored higher on synthetic
+images with the global fit. I chose models on the NYUv2 validation images, so
+I kept V2-Small. How I fitted the scale mattered far more than which model I
+used. With a fit per image, V2-Small was off by about 6\% on average. With one
+scale and shift for every image, its error was nearly four times larger,
+because the scale of relative depth changes from image to image. A robot does
+not have ground-truth depth to fit each image against. The scale can,
+however, be recovered from a known quantity, such as the camera's height above
+the floor. While the robot drives, I fit the scale this way on every frame
+(Section~\ref{sec:loop}).
 
 \begin{figure}[t]
 \centering
 \input{figures/distill.tex}
-\caption{Distilling depth. The frozen teacher labels real images, and the
-simulator gives exact depth for synthetic ones. The student sees both sets of
-images, and only it trains.}
+\caption{Distilling depth. The predictions of the frozen teacher are the
+labels for real photos, and the simulator provides ground-truth depth for
+synthetic images. The student is trained on both sets of images, and the
+teacher's weights stay fixed.}
 \label{fig:distill}
 \end{figure}
 
-At 841\,ms per image on the M1, V2-Small was far too slow for the robot, so I
-distilled it into a SegFormer-B0 student with one output channel at
-$160\times120$, a quarter of the floor model's pixels. The student learns from
-v10's exact depth and from V2-Small's predictions on 495 NYUv2 training images,
-so no human depth labels are involved. It trains with the scale-and-shift
-invariant loss of MiDaS~\cite{ranftl2022midas} (Figure~\ref{fig:distill}). My first version aligned each
-prediction to its target by plain least squares instead, which allows a
-negative scale. The loss then could not tell disparity from its inverse, and on
-118 of 120 real images the first student gave larger values to farther points.
-The harness missed this because its own least-squares fit can flip the sign in
-the same way. The MiDaS loss subtracts each map's median and divides by its
-mean absolute deviation, which is always positive, so the sign survives.
+At 841\,ms per image on the M1, V2-Small was far too slow for the robot. I
+distilled it into a SegFormer-B0 student with one output channel, which runs
+at $160\times120$, a quarter of the floor model's pixels. The student is
+trained on v10's ground-truth depth and on V2-Small's predictions for 495
+NYUv2 training images. No person labelled any depth for it. It is trained
+with the scale-and-shift invariant loss of MiDaS~\cite{ranftl2022midas}
+(Figure~\ref{fig:distill}).
 
-With the global fit, the one a robot can use, the student came close to its
-teacher: $\delta_1$ 0.561 against 0.573 and AbsRel 0.242 against 0.234, in
-86\,ms instead of 841. With a per-image fit the gap widened (AbsRel 0.137
-against 0.062), so the student's maps have a worse shape. That shape error is
-still small next to the scale error that both models carry without a per-image
-fit. On sim the student beat its teacher (per-image $\delta_1$ 0.942 against
-0.877), which is no surprise after training on v10's exact depth. I picked the
-student. It is ten times faster than V2-Small, but at 86\,ms it is still over
-the 50\,ms budget by itself.
+In my first version, the loss aligned each prediction to its target by plain
+least squares, which allows a negative scale. With that loss, a map in which
+farther points had larger values could still reach a low loss, and on 118 of
+120 NYUv2 validation images the first student gave larger values to farther points. My
+evaluation program did not catch the flip, because its own least-squares fit
+can flip the sign in the same way. The MiDaS loss instead subtracts each map's
+median and divides by its mean absolute deviation. That deviation is always
+positive, so the sign of the prediction cannot flip.
+
+With the global fit, which is the one a robot can use, the student scored
+close to its teacher. Its $\delta_1$ was 0.561 against 0.573 and its AbsRel
+0.242 against 0.234, and it took 86\,ms per image instead of 841. With a
+per-image fit the gap widened to an AbsRel of 0.137 against 0.062, which means
+that the shape of the student's depth maps is worse. That shape error is still
+small next to the scale error that both models have with the global fit. On
+synthetic images the student scored higher than its teacher, with a
+per-image $\delta_1$ of 0.942 against 0.877, because it was trained on v10's
+ground-truth depth. I chose the student. It is ten times faster than
+V2-Small, but at 86\,ms it is still over the 50\,ms budget on its own.
 
 \subsection{A Shared Backbone}
 \label{sec:e4}
 
 The robot runs three perception models on every frame. I tested whether one
-backbone with a head per task could replace them, the layout Tesla calls a
-HydraNet. \emph{HydraNet-lite} keeps the frozen DINOv2-S of
-Section~\ref{sec:e2} and runs it once per image. The floor head is the same
-linear probe. The other two heads share a neck (a $1\times1$ convolution to 256
-channels, upsampled to stride 7, then a $3\times3$ convolution). Depth is one
-$1\times1$ convolution to log depth, and boxes use CenterNet's
-heads~\cite{zhou2019objects}, a heatmap per class plus box size and centre
-offset. Figure~\ref{fig:hydra} shows the layout.
+shared backbone, with a small output network called a head for each task,
+could replace them. Tesla calls this layout a HydraNet. My
+\emph{HydraNet-lite} runs the frozen DINOv2-S of Section~\ref{sec:e2} once per
+image. The floor head is the same linear probe. The other two heads share a
+middle layer, called the neck, which is a $1\times1$ convolution to 256
+channels, an upsampling to one cell per 7 pixels, and a $3\times3$
+convolution. The depth head is one $1\times1$ convolution that outputs log
+depth. The box head uses the outputs of CenterNet~\cite{zhou2019objects}: a
+heatmap for each class, plus the size of each box and the offset of its
+centre. Figure~\ref{fig:hydra} shows the layout.
 
 \begin{figure}[t]
 \centering
 \input{figures/hydra.tex}
 \caption{HydraNet-lite. The frozen backbone (grey) runs once per image, and
-only the heads (blue) train. The floor probe reads the patch tokens
-directly, and the depth and box heads share a neck at twice that
+only the heads (blue) are trained. The floor probe takes the patch tokens
+directly as input, and the depth and box heads share a neck at twice that
 resolution.}
 \label{fig:hydra}
 \end{figure}
 
-Only the heads train, on v10 train and the COCO person images together. COCO
-does not label doors or signs, so those two heatmaps are masked out of the
-loss on COCO images. The loss adds CenterNet's focal heatmap loss and its size
-and offset terms (size weighted 0.1), cross-entropy for floor, and the
-scale-invariant log loss of Eigen et al.~\cite{eigen2014depth} for depth, with
-all other weights 1. Twelve epochs took 32\,s each on a V100, because the
-backbone is frozen.
+I trained only the heads, on the v10 training set and the COCO person images
+together. The COCO images do not have door or sign labels, so on those images
+the two heatmaps for doors and signs are left out of the loss. The loss is the
+sum of CenterNet's focal heatmap loss and its size and offset terms, with the
+size term weighted 0.1, a cross-entropy loss for the floor, and the
+scale-invariant log loss of Eigen et al.~\cite{eigen2014depth} for depth. All
+other weights are 1. Each of the twelve epochs took 32\,s on a V100, because
+the backbone is frozen.
 
 \begin{table}[t]
-\caption{Each HydraNet-lite head against the specialist picked for its
-task. Depth AbsRel is lower-better, with a per-image and a global scale fit.
-Latency on the M1, two threads.}
+\caption{Each HydraNet-lite head against the specialist model chosen for its
+task. A lower depth AbsRel is better, with a per-image and a global scale fit.
+Latency on the M1 with two threads.}
 \label{tab:e4}
 \centering
 \small
@@ -728,65 +768,73 @@ All three & p50 ms & 96 & 942 \\
 \end{tabular}
 \end{table}
 
-The floor head nearly matched its specialist, but the other two heads fell well
-short of theirs (Table~\ref{tab:e4}). The specialists are DINOv2-S for floor,
-YOLO26n for boxes and Depth Anything V2-Small for depth. The floor head is the
-same probe on the same frozen features, and it lost only 0.017 IoU on real
-rooms and nothing on sim. Boxes reached 0.646 mAP on sim against YOLO26n's
-0.933, and the gap was widest on doors (0.566 AP) and signs (0.723). A likely
-reason is resolution: a frozen ViT sees the image as 14\,px patches, my neck
-only upsamples that grid to stride 7, and YOLO26n trains its whole network for
-boxes at several scales. The depth comparison is not a fair one, since Depth
-Anything V2 was trained on millions of images and my head is a single
-convolution trained on sim depth. Its per-image AbsRel of 0.180 is about three
-times the specialist's.
+The floor head almost matched its specialist, but the other two heads were
+far less accurate than theirs (Table~\ref{tab:e4}). The specialists are
+DINOv2-S for the floor, YOLO26n for boxes and Depth Anything V2-Small for
+depth. The floor head is the same probe on the same frozen features, and it
+lost only 0.017 IoU on NYUv2 and nothing on synthetic images. The box head
+reached 0.646 mAP on synthetic images against 0.933 for YOLO26n, and the gap
+was widest on doors (0.566 AP) and signs (0.723 AP). A likely reason is
+resolution. The frozen backbone splits the image into 14\,px patches, and my
+neck only upsamples that grid to one cell per 7\,px, while all of YOLO26n is
+trained for boxes at several scales. The depth comparison is not a fair one,
+since Depth Anything V2 was trained on millions of images and my depth head is
+a single convolution trained on synthetic depth. Its per-image AbsRel of 0.180
+is about three times that of the specialist.
 
 HydraNet-lite ran all three heads in 96\,ms, only 16\,ms more than the DINOv2
-floor model alone, because the backbone is most of the cost and runs once. The
-three specialists took 942\,ms, almost all of it Depth Anything V2. With the
-distilled student for depth they took 187\,ms, still twice HydraNet-lite's
-time, and neither setup met the 50\,ms budget. I did not try the two changes
-most likely to close the accuracy gap: unfreezing the backbone's last blocks,
-and learning the task weights as
-Kendall et al.\ do~\cite{kendall2018multitask}. As it stands, the shared model gives up too
-much on boxes and depth to replace the specialists.
+floor model alone, because the backbone takes most of the time and runs only
+once. The three specialists took 942\,ms, almost all of it in Depth Anything
+V2. With the distilled student for depth they took 187\,ms, still twice the
+time of HydraNet-lite, and neither setup met the 50\,ms budget. I did not try
+the two changes most likely to close the accuracy gap. One is to unfreeze the
+last blocks of the backbone, and the other is to train the weight of each
+task's loss together with the network, as Kendall
+et~al.~\cite{kendall2018multitask} do. As it stands, the shared model is too
+inaccurate on boxes and depth to replace the specialists.
 
-\subsection{Closed-Loop Navigation}
+\subsection{Driving with Predicted Depth}
 \label{sec:loop}
 
-In the closed loop the picked models drive the robot (Fig.~\ref{fig:drive}). They run in ONNX
-Runtime on the camera image, and their output replaces the simulator's exact
-depth in Nav2's costmaps. The depth student's output is relative, so each
-frame's scale and shift are fitted on the pixels that the floor model marks,
-against the depth that the camera's height and pitch give every floor pixel.
-A global fit from simulation is the fallback when too little floor is in
-view. In practice the floor set the scale in 99 to 100\% of frames.
+In the simulated missions, the robot drives on the output of the chosen
+models (Fig.~\ref{fig:drive}). The models run in ONNX Runtime on each camera
+image, and their output replaces the simulator's ground-truth depth in Nav2's
+costmaps. The depth student's output is relative, so I fit its scale and
+shift on every frame. For the fit, I take the pixels where the floor model
+predicts floor. For each of these pixels, the camera's height and pitch give
+the depth that the floor should have there, and I fit the scale and shift
+against those depths. If too little floor is in view, a global fit from the
+synthetic images is used instead. In practice the fit on the floor was used
+in 99 to 100\% of frames.
 
 % Stills at 2, 9 and 13 s from a screen recording of RViz (not committed):
 % pixi run nav perception:=model monitor:=true people:=2, then go to room 103.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/drive.jpg}
-\caption{The robot driving to room 103 on the picked models, with the safety
-monitor on. Each still shows the camera, the depth student's output and the
-perception overlay (left), and Nav2's costmap with the planned path in green
-and the path driven so far (right). At 2\,s the plan bends round a walker and
-a box; at 9\,s the box is boxed as an obstacle as the robot passes it; at
-13\,s the robot is in the room.}
+\caption{The robot driving to room 103 on the chosen models, with the safety
+monitor on. Each still shows the camera image, the depth student's output and
+the perception overlay (left), and Nav2's costmap with the planned path in
+green and the path driven so far (right). At 2\,s the planned path bends
+around a walker and a box. At 9\,s, as the robot passes the box, the detector
+draws an obstacle bounding box around it. At 13\,s the robot is in the
+room.}
 \label{fig:drive}
 \end{figure*}
 
-Each of five generated floors, with six boxes off the map and two walkers
-pacing the hallway, gets the same four missions (``go to room 105'') with the
-exact depth and with the models, 20 missions each. Walkers stop when their
-next step would bring them too close to the robot, so every collision is the
-robot driving into something. A mission fails if Nav2 gives up or after
-120\,s of simulated time.
+I generated five floors. Each has six boxes that are not on Nav2's map and two
+walkers who pace the hallway. On each floor the robot ran the same four
+missions, such as ``go to room 105'', once with ground-truth depth and once
+with the models, for 20 missions of each kind. The walkers are scripted to
+stop when their next step would bring them too close to the robot, so every
+collision is caused by the robot driving into something. A mission fails if
+Nav2 aborts the navigation, or after 120\,s of simulated time.
 
 \begin{table}[t]
-\caption{Closed loop: the same 20 missions with the simulator's exact depth
-and with the camera models. Clean: reached without touching anything.
-Median time over successful missions only. Bumps per mission.}
+\caption{Simulated missions: the same 20 missions with the simulator's
+ground-truth depth and with depth from the camera models. Clean: reached
+without touching anything. Median time over successful missions only. Bumps:
+collisions per mission.}
 \label{tab:loop}
 \centering
 \small
@@ -801,54 +849,60 @@ Camera models & 17/20 & 14/20 & 13 & 2.00 \\
 \end{tabular}
 \end{table}
 
-With the camera alone the robot reached 17 of the 20 rooms, 14 of them
-without touching anything (Table~\ref{tab:loop}). With the exact depth it
-reached all 20 cleanly. Twenty missions is a small sample, and 17 of 20 has a
-95\% interval of about 64 to 95\%. All 40 collisions came from five missions,
-and 27 from one floor, which points to particular objects that the models
-place wrong.
+With predicted depth the robot reached 17 of the 20 rooms, 14 of them without
+touching anything (Table~\ref{tab:loop}). With ground-truth depth it reached
+all 20 without touching anything. Twenty missions is a small sample, and 17 of
+20 has a 95\% confidence interval of about 64 to 95\%. All 40 collisions
+happened in five missions, and 27 of them on one floor. This concentration
+points to particular objects whose position the models predict wrongly.
 
-On that floor the sim's contact log names two things hit: a large box near
-the middle of the hallway, and the one walker, whose lane runs through the
-only gap beside it. I rendered the robot's view of the box from several
-distances. From 3 and 2\,m the models put its nearest face within 5\,cm of
-the truth, and the detector boxes it. From 1.2\,m they put the face 23\,cm
-too far away, and the detector loses the box, which now overflows the frame.
-Up close the box hides most of the floor, so the scale is fitted on fewer and
-more distant floor pixels, and the low-resolution depth blurs the near
-surface. The costmap then clears the correct marks made from farther back,
-along the new rays that are too long, and the box seems to recede as the
-robot approaches. This failure led to the safety monitor of
-Section~\ref{sec:monitor}.
+On that floor, the simulator's contact log shows two objects that the robot
+hit: a large box near the middle of the hallway, and a walker whose path runs
+through the only gap beside the box. I rendered the robot's view of the box
+from several distances. From 3\,m and 2\,m the models placed its nearest face
+within 5\,cm of the true position, and the detector drew a box around it.
+From 1.2\,m they placed the face 23\,cm too far away, and the detector did not
+find the box, which was then too large to fit in the frame. Up close, the box
+hides most of the floor. The scale is then fitted on fewer and more distant
+floor pixels, and the low-resolution depth blurs the near surface. Nav2's
+costmap clears the obstacle cells along each ray up to its measured depth.
+The rays that are now too long therefore clear the correct cells that were
+marked from farther back, and the box appears to move away as the robot
+approaches. I designed the safety monitor of Section~\ref{sec:monitor} because
+of this failure.
 
 \subsection{Meeting the Latency Budget}
 \label{sec:e6}
 
-In the closed loop the models ran in ONNX Runtime on the CPU, the runtime a
-robot without PyTorch would use. There the stack took 263\,ms at two threads,
-222\,ms for the floor model, 21 for boxes and 19 for depth. That is five
-times the budget. The floor model is also slower in ONNX Runtime than in
-PyTorch, where it takes 80\,ms (Table~\ref{tab:e2}). A ViT is mostly large
-matrix products, and PyTorch on the M1 hands them to Apple's Accelerate
-library, which uses the chip's matrix unit. ONNX Runtime's ARM CPU kernels do
-not.
+In the simulated missions above, the models ran in ONNX Runtime on the CPU,
+which is the runtime that a robot without PyTorch would use. There the three
+models took 263\,ms per frame at two threads: 222\,ms for the floor model, 21
+for boxes and 19 for depth. This total is five times the budget. The floor
+model is also slower in ONNX Runtime than in PyTorch, where it takes 80\,ms
+(Table~\ref{tab:e2}). A vision transformer is mostly large matrix products.
+On the M1, PyTorch passes them to Apple's Accelerate library, which uses the
+chip's matrix unit, and the ARM CPU kernels of ONNX Runtime do not use that
+unit.
 
-I tried two ways to go faster without retraining. The first is INT8 dynamic
-quantization. ONNX Runtime stores the weights as 8-bit integers and quantizes
-each layer's input on the fly, so no calibration images are needed. The second
-is ONNX Runtime's CoreML provider, which hands the operations CoreML supports
-to the M1's GPU and Neural Engine in 16-bit floats and keeps the rest on the
-CPU. I ran each model as FP32 and INT8 on the CPU and as FP32 through CoreML
-(CoreML has no integer matrix products), at one, two and four threads, all in
-one session on a cool machine. The rule, fixed before the runs, was to take
-for each model and thread count the fastest variant that loses at most 0.01
-of its metric against FP32.
+I tried two ways to run the trained models faster. The first is INT8 dynamic
+quantization. ONNX Runtime stores the weights as 8-bit integers and converts
+each layer's input to 8 bits while the model runs, so calibration images are
+not needed. The second is ONNX Runtime's CoreML provider. It sends the
+operations that CoreML supports to the M1's GPU and Neural Engine, which
+compute in 16-bit floats, and it runs the rest on the CPU. I ran each model in
+32-bit floats (FP32) and in INT8 on the CPU, and in FP32 through CoreML,
+because CoreML does not support integer matrix products. I ran each variant at
+one, two and four threads, all in one session on a cool machine. I fixed the
+rule before the runs: for each model and thread count, I take the fastest
+variant that loses at most 0.01 of its metric against FP32.
 
 \begin{table}[t]
-\caption{Each picked model as FP32 and INT8 on the CPU and through
-CoreML. Loss against FP32 on the model's own metric (floor IoU on
-nyuv2-val, depth AbsRel with the global fit on nyuv2-val, boxes mAP on v10
-val). p50 latency at 1, 2 and 4 CPU threads, one cool session.}
+\caption{Each chosen model in FP32 and INT8 on the CPU and in FP32 through
+CoreML. Loss: the drop in the model's own metric against FP32 (floor IoU on
+nyuv2-val, depth AbsRel with the global fit on nyuv2-val, and box mAP on v10
+validation). p50 latency in ms at 1, 2 and 4 CPU threads, all in one session
+on a cool machine. The last row is all three models in the variants that the
+rule chose.}
 \label{tab:e6}
 \centering
 \small
@@ -876,42 +930,49 @@ Stack & picked & & 126 & 126 & 119 \\
 \end{table}
 
 INT8 halved the floor model's time at every thread count, but it cost 0.026
-IoU on real rooms, more than the rule allows. Boxes lost 0.021 mAP for a few
-milliseconds, and depth kept its score but gained little. This fits how
-dynamic quantization works. It speeds up matrix products, which are most of a
-ViT and little of a small convolutional network.
+IoU on NYUv2, more than the rule allows. For boxes, INT8 lost 0.021 mAP and
+saved a few milliseconds, and for depth it kept the score but saved little
+time. These results fit how dynamic quantization works. It speeds up matrix
+products, which make up most of a vision transformer and little of a small
+convolutional network.
 
-CoreML was the fastest variant for all three models and lost nothing
-measurable, so 16-bit floats are enough here. It ran the floor model in
-100\,ms and boxes in 9. Its times hardly moved with the thread count, because
-the work runs on the GPU and the Neural Engine, outside the CPU threads that
-the budget caps. A Jetson's GPU would play the same part, but I report these
-as CoreML results and not as two-thread results. Note that CoreML does not
-take the whole floor graph. It runs 522 of the 534 operations, split into 13
-pieces with the CPU in between, and each hand-over costs time.
-
-With CoreML for all three models the stack took 126\,ms at one or two threads
-and 119 at four, where the CPU depth model edges ahead. That is about twice as
-fast as ONNX Runtime on the CPU and still two and a half times over the
-budget. The floor model was 100\,ms of it, so I tried two more changes: a
-smaller input for the floor model, and running the three models at the same
+CoreML was the fastest variant for all three models, and it did not lose any
+measurable accuracy, so 16-bit floats are enough for these models. It ran the
+floor model in 100\,ms and the box model in 9\,ms. Its times hardly changed
+with the thread count, because the work runs on the GPU and the Neural
+Engine, outside the CPU threads that the budget limits. On an NVIDIA Jetson,
+a small computer for robots, the GPU would do the same job. I report these
+numbers separately as CoreML results. CoreML does not run the whole floor
+model. It runs 522 of its 534 operations, split into 13 pieces with the CPU
+running the operations in between, and each hand-over between the two costs
 time.
 
-A smaller input cut the floor model's time by 37\% with no measurable loss of
-accuracy (Table~\ref{tab:e65}). The model's head classifies each patch on its
-own, so I exported it at three smaller inputs without retraining and timed
-each through CoreML in one session. The rule, fixed before the runs, kept the
-smallest input within 0.01 IoU of the full one. Only $196\times266$ passed,
-losing 0.0007; the two smaller inputs lost 0.014 and 0.022. With it the stack
-took 101\,ms at two threads, against 126\,ms with the full input. The full
-input took 118\,ms in this session and 99\,ms in Table~\ref{tab:e6}. Timings
-on the laptop drifted by up to 19\% between sessions, so I compare inputs only
+With CoreML for all three models, the three took 126\,ms per frame at one or
+two threads and 119\,ms at four threads. At four threads the rule chose the
+depth model on the CPU, which then took 13\,ms against 17\,ms through CoreML.
+This setup is about twice as fast as ONNX Runtime on the CPU, and still two and
+a half times the budget. The floor model took 100\,ms of the total, so I tried
+two more changes: a smaller input for the floor model, and running the three
+models at the same time.
+
+A smaller input cut the floor model's time by 37\% without a measurable loss of
+accuracy (Table~\ref{tab:e65}). The probe classifies each patch on its own, so
+the same trained probe works on a smaller input with fewer patches. I
+exported the model at three smaller input sizes and timed each one through
+CoreML in one session. The rule, fixed before the runs, was to keep the
+smallest input whose IoU stays within 0.01 of the full input's. Only
+$196\times266$ passed, with a loss of 0.0007 IoU, while the two smaller inputs
+lost 0.014 and 0.022. With this input, the three models took 101\,ms per frame
+at two threads, against 126\,ms with the full input. The full input took
+118\,ms in this session and 99\,ms in Table~\ref{tab:e6}. Timings on the
+laptop drifted by up to 19\% between sessions, so I compare input sizes only
 within one session.
 
 \begin{table}[t]
-\caption{The floor model at four input sizes, through CoreML at two
-threads, all in one session. IoU on nyuv2-val; p50 latency of the floor
-model alone. The head is unchanged; only the number of patches differs.}
+\caption{The floor model at four input sizes, through CoreML at two threads,
+all in one session. IoU on nyuv2-val, and the p50 latency of the floor model
+alone. The trained probe is the same at every size, and only the number of
+patches changes.}
 \label{tab:e65}
 \centering
 \small
@@ -932,45 +993,48 @@ $126\times168$ & 108 & 0.494 & 34 \\
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/stack.pdf}
-\caption{The whole perception stack's time per frame on the M1 at two
-threads, 100 nyuv2-val frames at $320\times240$. Each dot is one run's p50,
-and its line ends at that run's p95.}
+\caption{The time per frame of all three perception models on the M1 at two
+threads, on 100 nyuv2-val frames at $320\times240$. Each dot is the p50 of one
+run, and its line ends at that run's p95.}
 \label{fig:stack}
 \end{figure}
 
-Running the three models in parallel cut the stack's time from 93\,ms to
-53\,ms (p50). The models need nothing from each other until the depth scale is
-fitted, and ONNX Runtime releases Python's interpreter lock while a model
-runs, so three threads can run them at once. I timed the whole pipeline,
-models and geometry, on 100 nyuv2-val frames at the robot camera's
-$320\times240$ (Figure~\ref{fig:stack}). Background load would not stay low
-for a full session, so the two orders alternated three times. The parallel runs took 52.8, 64.7 and
-51.5\,ms and the sequential runs 93.4, 93.3 and 93.3\,ms. The slow parallel
-run started at a load average of 4.0, while the sequential runs barely moved,
-which suggests that the parallel stack suffers more from other work on the
-machine.
+Running the three models in parallel cut their time from 93\,ms to 53\,ms per
+frame (p50). The models do not need each other's output until the depth scale
+is fitted, and ONNX Runtime releases Python's global interpreter lock while a
+model runs, so three threads can run the three models at once. I timed all of
+the perception code, the models and the geometry, on 100 nyuv2-val frames at
+the $320\times240$ of the robot's camera (Figure~\ref{fig:stack}). The
+background load on the laptop would not stay low for a full session, so I
+alternated parallel and sequential runs, three of each. The parallel runs took
+52.8, 64.7 and 51.5\,ms, and the sequential runs 93.4, 93.3 and 93.3\,ms. The
+slow parallel run started at a load average of 4.0, while the sequential runs
+barely changed. This pattern suggests that other work on the machine slows the
+parallel models more than the sequential ones.
 
-Every closed-loop run in Table~\ref{tab:loop} used a slower setup than any of
-these: FP32 on the CPU, the full input and the models in sequence. The same
-timer put that setup at 290\,ms a frame (p95 366\,ms). The robot now runs the
-parallel CoreML stack, 5.5 times faster, and Section~\ref{sec:monitor} reruns
-the closed loop with it.
+Every mission in Table~\ref{tab:loop} used a slower setup than any of these,
+with FP32 on the CPU, the full input and the models run one after another.
+The same timer put that setup at 290\,ms per frame (p95 366\,ms). The robot
+now runs the three models in parallel through CoreML, 5.5 times faster, and in
+Section~\ref{sec:monitor} I rerun the missions with this setup.
 
 % E6.4: runs/harness/stack.jsonl, labels e6.4-cool, e6.4-hot and
 % e6.4-loaded (2026-12-07).
-The demo laptop will not be idle, so I timed the picked stack in three
-states (Table~\ref{tab:states}). Cool is as above, on a quiet machine after a
-minute's rest. Hot comes after 10 minutes of the stack running back to back;
-the M1 Air has no fan, so it slows down when it gets warm. Loaded is with
-the simulator, Nav2 and RViz running beside the stack while the robot drives
-a mission to the far end of the hallway, as when the robot runs. Heat did not
-slow the stack at all: the p50 of each of the 10 minutes stayed between 52.0
-and 52.7\,ms. Load did. With the rest of the robot on the same 8\,GB machine,
-the stack took 105\,ms (p50) and 118\,ms (p95), twice the budget.
+The laptop will not be idle during the demo, so I timed the chosen setup in
+three states (Table~\ref{tab:states}). Cool is as above, on a quiet machine
+after a minute's rest. Hot comes after 10 minutes of running the models back
+to back. The M1 Air does not have a fan, so it slows down when it gets warm.
+Loaded means that the simulator, Nav2 and RViz run beside the models while
+the robot drives a mission to the far end of the hallway, as in a normal run.
+Heat did not slow the models at all, and the p50 of each of the 10 minutes
+stayed between 52.0 and 52.7\,ms. With the rest of the robot running on the
+same 8\,GB machine, however, the models took 105\,ms (p50) and 118\,ms (p95),
+twice the budget.
 
 \begin{table}[t]
-\caption{The picked stack (parallel, CoreML, floor model at 196\,px) in three
-states, 100 nyuv2-val frames each at two threads.}
+\caption{The chosen setup (the three models in parallel through CoreML, with
+the floor model at 196\,px) in three states, on 100 nyuv2-val frames each at
+two threads.}
 \label{tab:states}
 \centering
 \footnotesize
@@ -986,92 +1050,102 @@ loaded: simulator, Nav2, RViz & 105.0 & 117.8 \\
 \end{tabular}
 \end{table}
 
-So the budget holds for the models alone, and it does not hold for the robot
-as a whole on this laptop. The simulator would not run on a real robot, so
-the loaded figure overstates what the robot's own computer would carry. It
-matters for the safety monitor
-below, whose stopping path includes perception's latency. That was set to
-60\,ms, E6.6's p95, before this measurement, and every monitor run in this
-report used it. The loaded p95 adds 58\,ms, which at the top speed of
-0.5\,m/s is 2.9\,cm more path, inside the path's 0.1\,m margin. The robot now
-uses 118\,ms.
-% "now uses 118 ms" is true once S1b is in; check before submitting.
+The models therefore fit the budget on their own, but they do not fit it with
+the rest of the robot running on this laptop. A physical robot would not run
+the simulator, so the loaded figure overstates the load on the robot's own
+computer. The loaded figure matters for the safety monitor below, because the
+monitor's stopping distance includes the latency of perception. Before this
+measurement I had set that latency to 60\,ms, the p95 that I had measured for
+the parallel models on an idle laptop, and every monitor run in this report
+used 60\,ms. The loaded p95 adds 58\,ms, which at the top speed of 0.5\,m/s
+adds 2.9\,cm to the stopping distance, inside its 0.1\,m margin. The robot's
+code now uses 118\,ms.
 
 \subsection{A Safety Monitor}
 \label{sec:monitor}
 
-The safety monitor stops forward motion unless the robot's stopping path was
-last seen as floor. It sits between Nav2 and the robot and reads the floor
-mask, which stayed accurate at close range in Section~\ref{sec:loop} when
-depth did not.
+The safety monitor stops the robot's forward motion unless the camera's latest
+view shows clear floor over the distance the robot needs to stop. It is
+placed between Nav2 and the robot, and it takes the floor mask as input. In
+Section~\ref{sec:loop} the floor mask stayed accurate at close range, while
+the depth did not.
 
-The camera cannot see the stopping path (Figure~\ref{fig:monitor}). It sits
-0.5\,m up, level, with a
-50$^\circ$ vertical field of view, so its lowest ray meets the floor 1.07\,m
-ahead of the robot's centre. The path that must be clear is far shorter. At
-forward speed $v$ its length beyond the robot's front is
+The stopping distance lies outside the camera's view
+(Figure~\ref{fig:monitor}). The camera is 0.5\,m above the floor and level,
+with a 50$^\circ$ vertical field of view, so its lowest ray meets the floor
+1.07\,m ahead of the robot's centre. The path that must be clear is much
+shorter. At a forward speed $v$, its length beyond the robot's front is
 \begin{equation}
 d = v\,t_\mathrm{lat} + \frac{v^2}{2a} + m,
 \label{eq:stop}
 \end{equation}
-the distance covered while perception's frame is $t_\mathrm{lat} = 0.118$\,s
-old, then braking at $a = 3$\,m/s$^2$, then a margin $m = 0.1$\,m. At the top
-speed of 0.5\,m/s that is 0.06 + 0.04 + 0.1 = 0.20\,m, and with the robot's
-0.2\,m radius the path ends 0.40\,m from its centre, all of it below the
-camera's view. The monitor therefore keeps a memory, a grid of 5\,cm cells in the odometry frame out to
-2.5\,m, in which each cell holds its last sighting: floor, not floor, or
-unseen. Each mask is projected onto the floor and filed at the robot's pose
-when the frame was taken, and the newest sighting of a cell wins. The path
-checked is as wide as the robot and $d$ long (Eq.~\ref{eq:stop}). A
-mask older than 0.5\,s also stops the robot. Turning and reversing always
-pass. At start the cells within 1.2\,m count as floor, so that the robot can
-move at all. A stop counts once per blocked stretch, however long it lasts.
+the sum of three distances. The first is the distance covered while the frame
+from perception is $t_\mathrm{lat} = 0.118$\,s old, the second is the braking
+distance at $a = 3$\,m/s$^2$, and the third is a margin $m = 0.1$\,m. At the
+top speed of 0.5\,m/s this is 0.06 + 0.04 + 0.1 = 0.20\,m. With the robot's
+radius of 0.2\,m, the path ends 0.40\,m from its centre, so the whole path
+lies closer than the 1.07\,m where the camera's view of the floor begins. The
+monitor therefore keeps a memory. It is a grid of 5\,cm cells, out to 2.5\,m
+from the robot, in the odometry frame, which is the coordinate frame in which
+the robot's odometry is measured. Each cell holds the latest result for that
+cell: floor, not floor, or not yet seen. Each floor mask is projected onto the
+ground and placed in the grid using the robot's position at the time the
+frame was taken, and the newest result for a cell replaces older ones. The
+checked path is as wide as the robot and $d$ long (Eq.~\ref{eq:stop}). The
+monitor also stops the robot if the latest mask is older than 0.5\,s. Turning
+on the spot and reversing are always allowed. At the start of a mission, the
+cells within 1.2\,m of the robot are set to floor, so that the robot can start
+moving. A stop is counted once per blocked stretch, however long it lasts.
 
 \begin{figure}[t]
 \centering
 \input{figures/monitor.tex}
-\caption{The safety monitor. (a) The level camera first sees the floor
-1.07\,m ahead, beyond the robot's stopping distance. (b) Top view: each grid
-cell keeps its last sighting: floor (blue), not floor (grey) or unseen
-(white). The strip in front of the robot was seen by a frame taken 0.8\,m
-earlier (dashed). The monitor passes a forward command only
-if every cell of the checked path is floor.}
+\caption{The safety monitor. (a) The view of the level camera reaches the
+floor only 1.07\,m ahead, beyond the robot's stopping distance. (b) Top view:
+each grid cell holds its latest result, floor (blue), not floor (grey) or not
+yet seen (white). The strip in front of the robot is known from a frame taken
+0.8\,m earlier (dashed). The monitor passes a forward command on to the robot
+only if every cell of the checked path is floor.}
 \label{fig:monitor}
 \end{figure}
 
-The monitor misses anything that enters the blind strip after its floor was
-seen, such as a walker who steps in front of the robot. It also needs an
-accurate pose with each frame, which the simulator supplies exactly.
+The monitor cannot catch anything that enters the strip in front of the robot
+after the camera last viewed it, such as a walker who steps in front of the
+robot. It also needs an accurate position for each frame, which the simulator
+provides.
 
 % S3: runs/closed_loop/s3{,-r2,-r3}.jsonl via tools/report_loop.py
 % (2026-12-06 and the night of 2026-12-07). F2: runs/closed_loop/f2.jsonl.
-I reran the 20 missions of Section~\ref{sec:loop} on the robot's final
-perception, the parallel CoreML stack of Section~\ref{sec:e6}, without the
-monitor and with it, three times over (Table~\ref{tab:monitor}). Across the
-60 pairs the monitor cut the bumps from 5.57 to 2.32 per mission, and it
-lowered them in each of the three runs, from 6.70, 5.40 and 4.60 to 3.15, 1.90
-and 1.90 (Figure~\ref{fig:s3}). It made the robot slower, with a median time of 21\,s against 12\,s,
-because the robot waits at each stop. It did not change how many rooms were
-reached: 39 of 60 either way. With the monitor, 46 missions had no bump at
-all, against 34 without it. Mission by mission it had fewer bumps in 22 and
-more in 11. A sign test on 22 against 11 gives $p = 0.08$. The direction held
-in every run, but three runs of 20 missions still do not rule out chance at
-the usual 0.05.
+I reran the 20 missions of Section~\ref{sec:loop} with the robot's final
+perception, which runs the three models in parallel through CoreML
+(Section~\ref{sec:e6}). I ran each mission without the monitor and with it,
+and repeated the whole set three times (Table~\ref{tab:monitor}). With the
+monitor, collisions fell from 5.57 to 2.32 per mission across the 60 pairs of
+missions. They fell in each of the three runs, from 6.70, 5.40 and 4.60 to
+3.15, 1.90 and 1.90 (Figure~\ref{fig:s3}). The robot was slower with the
+monitor, with a median time of 21\,s against 12\,s, because it waits at each
+stop. The number of rooms reached did not change, at 39 of 60 either way.
+With the monitor, 46 missions ended without a collision, against 34 without
+it. Mission by mission, the runs with the monitor had fewer collisions in 22
+missions and more in 11. A sign test on 22 against 11 gives $p = 0.08$. The
+direction held in every run, but three runs of 20 missions are not enough to
+rule out chance at the usual 0.05 level.
 
 \begin{figure}[t]
 \centering
 % From tools/report_loop.py --plot-s3.
 \includegraphics[width=\columnwidth]{figures/s3.pdf}
-\caption{Bumps per mission without and with the safety monitor, for each
-of the three runs of the 20 missions and for the three pooled.}
+\caption{Collisions per mission without and with the safety monitor, for each
+of the three runs of the 20 missions and for the three runs pooled.}
 \label{fig:s3}
 \end{figure}
 
 \begin{table}[t]
-\caption{The safety monitor: the 20 missions of Table~\ref{tab:loop}. The
-first row is that table's camera row, on the slow FP32 stack, run once. The
-CoreML rows pool three runs of the 20 missions. Stops per mission count each
-blocked stretch once.}
+\caption{The safety monitor on the 20 missions of Table~\ref{tab:loop}.
+Stack: the perception setup and its time per frame. The first row is the
+camera row of that table, with the slower FP32 models, run once. The CoreML
+rows pool three runs of the 20 missions. Bumps: collisions per mission.
+Stops: stops per mission, with each blocked stretch counted once.}
 \label{tab:monitor}
 \centering
 \footnotesize
@@ -1089,39 +1163,47 @@ CoreML, 53\,ms & on & 39/60 & 32/60 & 21 & 2.32 & 2.53 \\
 \end{tabular}
 \end{table}
 
-Without the monitor the fast stack did worse than the slow one. In its three
-runs it reached 12 to 14 rooms and bumped 4.6 to 6.7 times per mission,
-against 17 rooms and 2.00 bumps for the single FP32 run. The spread between
-repeats is smaller than that gap, so I take it to be real, though I have not
-found its cause. Two missions of the first run show what the monitor misses.
-In one the robot bumped 21 times and the monitor never stopped it, which
-fits the blind strip above or a contact while turning. In the other it bumped
-31 times despite 10 stops.
+Without the monitor, the robot did worse on the fast CoreML models than on
+the slow FP32 ones. In the three runs it reached 12 to 14 rooms and had 4.6 to
+6.7 collisions per mission, against 17 rooms and 2.00 collisions in the single
+FP32 run. The spread between repeats is smaller than that gap, so I take the
+gap to be real, but I have not found its cause. Two missions of the first run
+show what the monitor misses. In one, the robot had 21 collisions and the
+monitor never stopped it, which fits an object in the blind strip described
+above, or a contact while turning. In the other, the robot had 31 collisions
+despite 10 stops.
 
 I then broke perception on purpose (Table~\ref{tab:faults}). Each fault was
-on from the start, over 12 missions (seeds 0 to 2, four rooms each), with and
-without the monitor. A blackout sends no frames. A delay holds every frame
-back by 0.8\,s. A drop loses half the frames at random. A depth scale
-multiplies every depth by 0.8, which pulls obstacles nearer, or by 1.25,
-which pushes them away. The monitor caught the blackout and the delay
-completely: with no fresh mask, or one older than 0.5\,s, it refused every
-forward command, so the robot never bumped and never arrived. Without it the
-robot kept driving, on no obstacle data at all or on data 0.8\,s old, and it
-reached 3 or 4 rooms and bumped 4 to 7 times per mission. Both faults are paired wins for the monitor (10 against 0, $p =
-0.002$; 9 against 0, $p = 0.004$). Scaled depth does not touch the floor
-mask, so the monitor saw only the bumps it caused. At 0.8, the nearer
-obstacles blocked Nav2's paths and the robot reached 2 rooms without the
-monitor and none with it, but the monitor removed every bump ($p = 0.016$).
-At 1.25 the robot reached 9 rooms either way, and the monitor cut the bumps
-from 4.58 to 1.25 per mission. Dropped frames were the one fault it did
-little for. Half the masks still arrived in time, so it rarely stopped, and
-the bumps stayed at about 6 per mission. It reached more rooms there, 8
-against 5, which 12 missions cannot tell from chance.
+switched on from the start, over 12 missions on three floors (seeds 0 to 2,
+four rooms each), with and without the monitor. In a blackout, no frames
+arrive. With a delay, every frame arrives 0.8\,s late. With dropped frames,
+half of the frames are lost at random. With a depth scale, every depth is
+multiplied by 0.8, which brings obstacles closer, or by 1.25, which pushes
+them farther away. Against the blackout and the delay, the monitor blocked
+every forward command, because no mask arrived or the mask was older than
+0.5\,s. The robot therefore did not collide with anything, and it did not
+reach any room. Without the monitor the robot kept driving, without any
+obstacle data or on data 0.8\,s old. It reached 3 or 4 rooms and had 4 to 7
+collisions per mission. Mission by mission, the monitor runs had fewer
+collisions in 10 missions and more in none for the blackout ($p = 0.002$), and
+fewer in 9 and more in none for the delay ($p = 0.004$). A wrong depth scale
+does not change the floor mask, so the monitor ran as usual and could only
+prevent the collisions that the wrong depth caused. At 0.8, the nearer
+obstacles blocked Nav2's paths. The robot reached 2 rooms without the monitor
+and none with it, but with the monitor it did not collide with anything
+($p = 0.016$). At 1.25 the robot reached 9 rooms either way, and with the
+monitor its collisions fell from 4.58 to 1.25 per mission. Dropped frames
+were the one fault that the monitor did little against. Half of the masks
+still arrived in time, so the monitor rarely stopped the robot, and the
+collisions stayed at about 6 per mission. The robot reached more rooms with
+the monitor, 8 against 5, a difference that 12 missions cannot separate from
+chance.
 
 \begin{table}[t]
 \caption{Faults in perception, with and without the safety monitor: 12
-missions per row (seeds 0 to 2, four rooms each), on the CoreML stack. $p$:
-two-sided sign test on bumps, mission by mission.}
+missions per row (seeds 0 to 2, four rooms each), with the CoreML models.
+Bumps: collisions per mission. $p$: two-sided sign test on the collisions,
+mission by mission.}
 \label{tab:faults}
 \centering
 \footnotesize
@@ -1145,68 +1227,73 @@ depth $\times$1.25 & on & 9/12 & 7/12 & 21 & 1.25 & 2.00 & 0.22 \\
 \end{tabular}
 \end{table}
 
-\subsection{Drops}
+\subsection{Openings in the Floor}
 \label{sec:drops}
 
-A drop is an opening in the floor, such as a stairwell, that the map does not
-show. Depth does not help with one. The points it returns through the opening
-lie below the floor, and the costmap ignores points below the floor, so the
-floor mask is the only defence. I cut openings 0.6 to 1.2\,m on a side into
-the hallway floor. They are placed at random, at least 1.5\,m from the spawn
-so that none falls inside the ring the monitor starts out trusting, never in
-front of a door, and never so that a room is cut off. The planar base cannot
-fall, so a fall is counted from geometry: once the robot's centre is over an
-opening, more than half of it is past the edge, and the simulator holds it
-still for the rest of the run. A mission counts as exposed when an opening
-lies on the stretch of hallway between its start and its goal.
+A drop is an opening in the floor, such as a stairwell, that is not on the
+map. Depth does not help with a drop, because the points returned through the
+opening lie below the floor, and points below the floor are left out of the
+costmap. The floor mask is therefore the only way to detect a drop. I cut
+openings of 0.6 to 1.2\,m on a side into the hallway floor. Their positions
+are random, with three conditions. Each opening is at least 1.5\,m from the
+start position, outside the 1.2\,m circle whose cells are set to floor at the
+start. No opening is in front of a door, and no opening cuts off a room. The
+simulated robot cannot physically fall, so I detect a fall from its position.
+Once the robot's centre is over an opening, more than half of the robot is past
+the edge, and the simulator then holds it still for the rest of the run. I
+call a mission exposed when an opening lies on the stretch of hallway between
+its start and its goal.
 
-The first openings showed the floor below as a flat, evenly lit grey patch
-(Figure~\ref{fig:drops}, top). The floor model called 91 to 100\% of the
-pixels inside them floor at every distance from 0.5 to 2.5\,m. It had never
-seen an opening, but the render gave it little to go on, since nothing in it
-looked like a drop. I lined each opening with walls down to a dark floor 3\,m
-below, so that it looks like a pit. The model then called 33 to 91\% of those
-pixels floor, depending on distance, and it also lost some of the real floor
-around the opening. A cell counts as not floor if any of its pixels does, so
-a partial detection can still stop the robot.
+In my first version, the floor below an opening appeared as a flat, evenly
+lit grey patch (Figure~\ref{fig:drops}, top). The floor model predicted floor
+on 91 to 100\% of the pixels inside the openings, at every distance from 0.5
+to 2.5\,m. The model had not been trained on any opening, and nothing in the
+rendered image looked like a drop. I lined each opening with walls down to a
+dark floor 3\,m below, so that it looks like a pit. The model then predicted
+floor on 33 to 91\% of those pixels, depending on the distance, and it also
+missed some of the floor around the opening. A grid cell of the monitor is set
+to not floor if any of its pixels is not floor, so a partial detection can
+still stop the robot.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/drops.pdf}
 \caption{An opening 1.07\,m ahead of the robot, and the floor model's mask.
-Blue: floor found. Orange: floor called where there is none. Top: drawn as a
-flat lower floor, the opening is called floor throughout. Bottom: drawn as a
-pit, its middle is no longer called floor, but its sides still are.}
+Blue: floor found. Orange: wrongly predicted floor. Top: when the opening is
+drawn as a flat lower floor, the floor model predicts floor over all of it.
+Bottom: when it is drawn as a pit, the model no longer predicts floor in its
+middle, but it still does on its sides.}
 \label{fig:drops}
 \end{figure}
 
 % S5c: runs/closed_loop/s5.jsonl via tools/report_loop.py (night of
-% 2026-12-07). S5f's model trained with openings is added here once run.
+% 2026-12-07).
 I cut two openings into each of the five floors of Section~\ref{sec:loop} and
-ran its 20 missions with the robot's own perception, without the monitor and
-with it (Table~\ref{tab:drops}). Without the monitor the robot fell 7 times
-in 20 missions. With it, it never fell. Mission by mission, the monitor
-removed a fall in 7 missions and added none ($p = 0.016$). It did not help the
-robot arrive, though: 7 of 20 rooms were reached either way. The 7 missions
-that fell without the monitor ended with it in 4 timeouts and 3 aborts by
-Nav2, after 2 to 11 stops each and with no bump. The monitor refuses to drive
-into the opening, but it does not mark the opening on Nav2's costmap, so Nav2
-keeps planning paths across it, and the robot is stopped at the edge again
-and again until Nav2 gives up or the mission times out. It also took the
-bumps down from 4.30 to 1.35 per mission, as in S3.
+ran the same 20 missions with the robot's own perception, without the monitor
+and with it (Table~\ref{tab:drops}). Without the monitor the robot fell 7
+times in 20 missions, and with it the robot never fell. Mission by mission,
+the monitor prevented a fall in 7 missions and caused none ($p = 0.016$). The
+robot reached 7 of 20 rooms either way. With the monitor, the 7 missions in
+which the robot had fallen ended in 4 timeouts and 3 aborts by Nav2, after 2
+to 11 stops each and without any collision. The monitor blocks the forward
+commands that would drive the robot into the opening, but it does not add the
+opening to Nav2's costmap. Nav2 therefore keeps planning paths across the
+opening, and the robot is stopped at the edge again and again until Nav2
+aborts or the mission times out. With the monitor, the collisions also fell
+from 4.30 to 1.35 per mission, as in the monitor runs of
+Section~\ref{sec:monitor}.
 
-A mission counts as exposed when an opening lies between its start and its
-goal. The two sides differ in how many missions that is, 12 without the
-monitor and 10 with it, because after a fall the robot restarts at the spawn
-and its next mission begins from there. On exposed missions alone the picture
-is the same: 0.58 falls per mission without the monitor, none with it, and 2
-rooms reached either way.
+The number of exposed missions differs between the two conditions, 12 without
+the monitor and 10 with it, because after a fall the robot restarts at the
+start position and its next mission begins from there. On the exposed
+missions alone the result is the same: 0.58 falls per mission without the
+monitor, none with it, and 2 rooms reached either way.
 
 \begin{table}[t]
 \caption{Floor openings: the 20 missions of Table~\ref{tab:loop} with two
-openings per floor, on the CoreML stack, with the v10 floor probe and with
-the probe trained with openings (drops). Exposed: an opening lies between
-the mission's start and its goal.}
+openings per floor, with the CoreML models. Probe: the v10 floor probe, or the
+probe trained with openings (drops). Exposed: missions in which an opening
+lies between the start and the goal. Bumps: collisions per mission.}
 \label{tab:drops}
 \centering
 \footnotesize
@@ -1233,46 +1320,54 @@ drops & exposed & on & 1/10 & 1/10 & 15 & 8.10 & 12.20 & 0.00 \\
 % S5f: runs/harness/s5f.jsonl (196 px through CoreML, as the robot runs it)
 % and tools/report_holes.py (seed 0, 6 clutter objects, one frame per
 % distance). Training: Explorer job 12484279, best epoch 9 of 10.
-Up to here the floor model had never been trained on an opening. I rendered
+None of the floor models so far had been trained on openings. I rendered
 2{,}000 more training frames from 100 new floor plans, with openings cut as
-above, and in half of them the camera faces an opening from 0.5 to 2.5\,m
-away. The DINOv2-S backbone stays frozen, as in Section~\ref{sec:e2}, so only
-a new probe trains, on the 9{,}000 v10 frames and the 2{,}000 new ones
-together. I picked its epoch on the two validation sets pooled.
-Table~\ref{tab:holes} and Figure~\ref{fig:holes} compare the two probes at
-the robot's 196\,px through CoreML. The robot keeps the v10 probe for every other result in this report.
-I decided that before training, so the new one is an ablation.
+above. In half of them the camera faces an opening from 0.5 to 2.5\,m away.
+The DINOv2-S backbone stays frozen, as in Section~\ref{sec:e2}, so I trained
+only a new probe, on the 9{,}000 v10 frames and the 2{,}000 new ones together.
+I chose its epoch on the two validation sets pooled. Table~\ref{tab:holes} and
+Figure~\ref{fig:holes} compare the two probes at the robot's 196\,px input
+through CoreML. For every other result in this report the robot uses the v10
+probe. I decided this before training, so the new probe is a separate
+experiment.
 
-The new probe calls far less of a hole floor. At 0.5\,m it calls 17\% of the
-hole floor, where v10 called 91\%, and out to 2\,m it stays between 8 and
-22\%. Further out the hole covers only about 1{,}000 pixels, and the share
-rises to about 30\%. It also finds a little more of the real floor, 91 to
-96\% of it against v10's 82 to 95\%. The cost on frames without openings is small: 0.944 against 0.946 on
-v10 val, and 0.784 for both on floor 15. It gains 0.04 on the
-validation frames with openings and 0.03 on NYUv2. The hole shares come from
-one rendered frame per distance, so they show how large the change is, not
-how much it varies.
+The new probe predicted floor on far less of an opening. At 0.5\,m it
+predicted floor on 17\% of the opening, where the v10 probe predicted floor on
+91\%, and out to 2\,m it stayed between 8 and 22\%. Farther out, the opening
+covers only about 1{,}000 pixels, and the share rises to about 30\%. The new
+probe also found slightly more of the floor around the opening, 91 to 96\% of
+it against 82 to 95\% for the v10 probe. Its cost on frames without openings
+was small, with 0.944 against 0.946 IoU on v10 validation, and 0.784 for both
+on floor 15. The new probe scored 0.04 higher on the validation frames with
+openings and 0.03 higher on NYUv2. The shares for the openings come from one
+rendered frame per distance. They show the size of the change, but not how
+much it varies.
 
 % S5f closed loop: runs/closed_loop/s5-drops.jsonl via tools/report_loop.py.
-I reran the missions of Table~\ref{tab:drops} with the new probe (its lower
-rows), and the missions could not tell the two probes apart. Without the
-monitor the floor mask steers nothing: it feeds only the monitor
-(Figure~\ref{fig:system}), and Nav2's costmap ignores the points that depth
-returns through an opening. The robot fell in 9 missions against v10's 7.
-Mission by mission it fell more in 2 and less in none, which is chance
-($p = 0.5$). With the monitor neither probe fell. The new probe stopped the
-robot more often, 7.0 times per mission against 3.6, and it reached 5 rooms
-against 7. Its bumps rose from 1.35 to 4.90 per mission, but two missions on
-one floor account for 80 of its 98 bumps, and mission by mission it bumped
-less in 4 and more in 5. One run of each lies within the spread that S3 found
-between identical runs. The probe's gain in Figure~\ref{fig:holes} stays a
-result about perception. It can only reach the missions through the costmap
-change of Section~\ref{sec:discussion}.
+I reran the missions of Table~\ref{tab:drops} with the new probe (the lower
+rows of the table), and the results did not differ between the two probes
+beyond chance. Without the monitor, the floor mask affects the driving only
+through the depth scale fit. Only the monitor reads the mask itself
+(Figure~\ref{fig:system}), and the points that depth returns through an
+opening are left out of Nav2's costmap. With the new probe the robot fell in 9
+missions, against 7 with the v10 probe. Mission by mission, it fell in 2 more
+missions and in none fewer, which is consistent with chance ($p = 0.5$). With
+the monitor, the robot did not fall with either probe. With the new probe, the
+monitor stopped the robot more often, 7.0 times per mission against 3.6, and
+the robot reached 5 rooms against 7. Its collisions rose from 1.35 to 4.90 per
+mission, but two missions on one floor account for 80 of its 98 collisions,
+and mission by mission it collided less in 4 missions and more in 5. With one
+run of each, these differences lie within the spread between the three
+identical runs of Section~\ref{sec:monitor}. The gain in
+Figure~\ref{fig:holes} therefore remains a result about perception. It can
+improve the missions only through the change to the costmap that I describe
+in Section~\ref{sec:discussion}.
 
 \begin{table}[t]
-\caption{The floor probe trained with openings (drops) against v10, both at
-196\,px through CoreML: IoU on the validation sets, and the share of the
-real floor found in the frames of Figure~\ref{fig:holes}.}
+\caption{The floor probe trained with openings (drops) against the v10 probe,
+both at 196\,px through CoreML: IoU on the validation sets, and the share of
+the floor around the opening that each probe found in the frames of
+Figure~\ref{fig:holes}.}
 \label{tab:holes}
 \centering
 \footnotesize
@@ -1295,8 +1390,8 @@ real floor found, 0.5--2.5\,m & 82--95\% & 91--96\% \\
 \centering
 % From tools/report_holes.py --plot.
 \includegraphics[width=\columnwidth]{figures/holes.pdf}
-\caption{The share of an opening's pixels that each floor probe calls floor,
-with the robot 0.5 to 2.5\,m short of the opening and facing it. One
+\caption{The share of an opening's pixels on which each floor probe predicts
+floor, with the robot 0.5 to 2.5\,m before the opening and facing it. One
 rendered frame per distance; lower is better.}
 \label{fig:holes}
 \end{figure}
@@ -1307,78 +1402,86 @@ rendered frame per distance; lower is better.}
 % Real photos: runs/harness/real-val.jsonl (floor 15) and
 % runs/harness/real-test.jsonl (floor 14, scored once by
 % scripts/real_test.sh at commit 06a7277).
-On floor 14 the robot's floor model, DINOv2-S at 196\,px through CoreML,
-reached an IoU of 0.813 (Table~\ref{tab:real}). Its detector, YOLO26n,
-reached 0.078 mAP at IoU 0.5, and found no door at all.
+I took 60 photos on each of two floors of a university building, and used
+floor 15 for validation and floor 14 for the test. On the floor 14 photos, the
+robot's floor model, which is DINOv2-S at 196\,px through CoreML, reached an
+IoU of 0.813 (Table~\ref{tab:real}). Its detector, YOLO26n, reached 0.078 mAP
+at an IoU of 0.5 and did not find any doors.
 
-I photographed two floors of a university building with a Pixel 8a, 60
-photos on each, at $4624\times3472$ with the main lens. The photos cover
-corridors, open study areas, glass walls, desks and a staircase. Floor 15 is
-the validation set, on which models are chosen, and floor 14 is the test set,
-scored once for the numbers below. Night mode switched on by itself for 58 of
-the 60 photos of floor 15, which was dimly lit in the evening, and for none on
-floor 14. I kept those photos, since they come from the same lens at the same
-size and every model is judged on the same set.
+I took the photos with a Pixel 8a, at $4624\times3472$ with the main lens.
+They show corridors, open study areas, glass walls, desks and a staircase. I
+chose models on floor 15 and scored floor 14 once, for the numbers below.
+Night mode switched on automatically for 58 of the 60 photos of floor 15,
+which was dimly lit in the evening, and for none of the photos of floor 14. I
+kept the night-mode photos, because they come from the same lens at the same
+size, and every model is scored on the same photos.
 
-I labelled every photo myself (Fig.~\ref{fig:labels}). Floor masks came from SAM~2.1
-small~\cite{ravi2024sam2}, prompted with a few clicks per photo and checked
-by eye. Doors, room signs, obstacles and people were boxed by hand,
-around the visible part of each object as in the synthetic labels. Floor
-behind closed glass and on stairs counts as not floor. The masks are drawn at
-full size and scored at $640\times480$, where an error of a few pixels at the
-boundary moves IoU by well under 0.01. Before any model saw floor 14, I froze
-the split. A manifest lists each photo with its SHA-256 hash, and the loader
-refuses a test photo that is missing, changed or not listed.
+I labelled every photo myself (Fig.~\ref{fig:labels}). I made the floor masks
+with SAM~2.1 small~\cite{ravi2024sam2}, which I prompted with a few clicks per
+photo, and I checked each mask by eye. I drew the boxes for doors, room signs,
+obstacles and people by hand, around the visible part of each object, as in
+the synthetic labels. In the labels, the floor behind closed glass and the
+stairs are not floor. The masks are drawn at full size and scored at
+$640\times480$, where an error of a few pixels at the boundary changes the IoU
+by well under 0.01. Before I ran any model on floor 14, I froze the split. A
+manifest lists each photo with its SHA-256 hash, and the loading code stops
+with an error if a test photo is missing, changed or not listed.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/labels.pdf}
 \caption{My labels on three floor 15 (validation) photos: the floor mask from
-SAM~2.1 clicks, and boxes drawn by hand. A corridor with a door and two room
-signs, glass doors beside a plant and chairs, and a room of chairs boxed one by
-one. Floor behind the closed glass doors is not floor.}
+SAM~2.1 clicks, and boxes drawn by hand. The photos show a corridor with a
+door and two room signs, glass doors beside a plant and chairs, and a room of
+chairs, each boxed separately. The floor behind the closed glass doors is not
+part of the floor mask.}
 \label{fig:labels}
 \end{figure*}
 
-The floor models did better here than on NYUv2, where the same model scores
-0.515, and far worse than on sim, where it scores 0.946. A corridor shows
-more floor, and less of it hidden by furniture, than the kitchens and
-bedrooms of NYUv2. Every learned floor model scored a little higher on
-floor 14 than on floor 15. Floor 15 was shot in dim evening light, almost all of it in
-night mode, so the two floors differ in light as well as layout.
+The floor models scored higher on these photos than on NYUv2, where the same
+model scored 0.515, and far lower than on synthetic images, where it scored
+0.946. A corridor photo shows more floor than the kitchens and bedrooms of
+NYUv2, and less of the floor is hidden by furniture. Every learned floor model
+scored a little higher on floor 14 than on floor 15. Floor 15 was photographed
+in dim evening light, almost all of it in night mode, so the two floors
+differ in light as well as in layout.
 
 SegFormer-B0 was the best floor model on floor 14, with 0.860 against 0.813
 for DINOv2-S. On nyuv2-val the order is reversed (Table~\ref{tab:e2}). On
-floor 15 the two were close: the full-size DINOv2-S scored 0.799 and SegFormer
-0.794, which beat only the robot's 196\,px version (0.784). So validation did
-not warn of the gap that the test floor showed. I kept DINOv2-S on the robot
-for its speed. On the robot's $320\times240$ frames the whole stack
-with DINOv2-S runs in 53\,ms (Section~\ref{sec:e6}), while SegFormer alone
-takes 127\,ms (Table~\ref{tab:e2}), and the budget for all three models is
-50\,ms. Two
-smaller results agree with the earlier sections. The 196\,px input cost
-nothing on floor 14 (0.813, the same as the full $238\times322$ model), and
-the probe trained with openings scored 0.815, so learning drops did not cost
-real floor. The classical baseline fell from 0.266 to 0.167. Most of what it
-calls floor is floor (precision 0.84), but it finds only 17\% of the floor,
-since it stops growing at the first strong edge, and a real floor is likely
-to have many: tile joints, mats and reflections.
+floor 15 the two scores were close. The full-size DINOv2-S scored 0.799, and
+SegFormer's 0.794 was higher only than the 0.784 of the robot's 196\,px
+version. The gap on the test photos therefore did not appear on the
+validation photos. I kept DINOv2-S on the robot for its speed. On the robot's
+$320\times240$ frames, the three models with DINOv2-S run in 53\,ms
+(Section~\ref{sec:e6}), while SegFormer alone takes 127\,ms
+(Table~\ref{tab:e2}), and the budget for all three models is 50\,ms. The
+196\,px input did not lower the score on floor 14 (0.813, the same as the full
+$238\times322$ model), which agrees with Section~\ref{sec:e6}. The probe
+trained with openings scored 0.815, so training on openings did not cost any
+accuracy on the hallway floors. The classical baseline fell from 0.266 on
+floor 15 to 0.167 on floor 14. Most of the pixels that it marks are floor
+(precision 0.84), but it finds only 17\% of the floor, because it stops
+growing its region at the first strong edge. A hallway floor is likely to
+have many strong edges, such as tile joints, mats and reflections.
 
-Detection carried over far worse than floor. On floor 14, RF-DETR Nano reached 0.206 mAP
-and YOLO26n 0.078 (Table~\ref{tab:real-det}). Obstacles, doors and signs were
-learned from the simulator alone (Section~\ref{sec:e1}). Obstacles carried
-over in part, up to 0.39 AP. Doors and signs barely did: neither detector
-passed 0.11 AP on doors or 0.03 on signs. People are the one class with real
-training images, from COCO. RF-DETR found them at 0.30 AP, but floor 14 has
-only 4 people in it and floor 15 none, so that number rests on 4 boxes. The robot
-does not need the detector to find doors, since each mission takes its goal
-from the floor plan, but the numbers suggest that the sim's doors and
-signs look little like real ones.
+The detectors did far worse on the hallway photos than the floor models did.
+On floor 14, RF-DETR Nano reached 0.206 mAP and YOLO26n 0.078
+(Table~\ref{tab:real-det}). The detectors' only training examples of doors and
+signs were synthetic, and their obstacle examples were synthetic apart from
+the furniture in the COCO images (Section~\ref{sec:e1}). Obstacles reached up
+to 0.39 AP on floor 14. On the same floor, neither detector passed 0.11 AP on
+doors or 0.03 AP on signs. People are the one class whose training images are
+all photos, from COCO. RF-DETR reached 0.30 AP on people, but the floor 14
+photos show only 4 people and the floor 15 photos none, so that number rests
+on 4 boxes. The robot does not need the detector to find doors, because each
+mission's goal is taken from the floor plan. I take the low scores on doors
+and signs to mean that the synthetic doors and signs look little like the
+ones in the building.
 
 \begin{table}[t]
 \caption{Floor IoU on the real photos: floor 15 (validation) and floor 14
-(test, scored once). Latency is the harness's p50 on the M1 at two threads,
-on the floor 14 photos.}
+(test, scored once). Latency is the p50 on the M1 at two threads, on the floor
+14 photos.}
 \label{tab:real}
 \centering
 \footnotesize
@@ -1397,9 +1500,10 @@ DINOv2-S, drops, 196\,px CoreML & 0.784 & 0.815 & 69 \\
 \end{table}
 
 \begin{table}[t]
-\caption{Detection on the real photos: AP at IoU 0.5 per class on floor 14
-(test), and mAP on both floors. Floor 14 has 581 obstacles, 79 doors, 26
-signs and 4 people; floor 15 has no people.}
+\caption{Detection on the real photos: AP at an IoU of 0.5 for each class on
+floor 14 (test), and mAP on both floors. The floor 14 photos contain 581
+obstacles, 79 doors, 26 signs and 4 people, and the floor 15 photos do not
+contain any people.}
 \label{tab:real-det}
 \centering
 \footnotesize
@@ -1420,108 +1524,122 @@ RF-DETR Nano & 0.387 & 0.300 & 0.108 & 0.027 & 0.196 & 0.206 \\
 \section{Discussion}
 \label{sec:discussion}
 
-Frozen foundation features carried over from simulation to real rooms better
-than networks trained end to end. On NYUv2 the DINOv2 floor probe beat
-SegFormer-B0 (0.516 against 0.482 IoU), and the detector on a DINOv2 backbone
-found real people and furniture far more often than YOLO26n (0.806 against
-0.655 person AP, 0.437 against 0.158 obstacle AP). On the sim validation sets
-the order was reversed or the gap negligible. Sim scores said little about
-real performance. Adding furniture to the generator raised SegFormer's real
-IoU from 0.367 to 0.482 while its sim IoU stayed at 0.99. Choosing models on
-real validation images, even a few hundred, was necessary.
+Models built on frozen DINOv2 features scored higher on real photos than
+networks trained end to end on synthetic images. On NYUv2, the DINOv2 floor
+probe scored 0.516 IoU against 0.482 for SegFormer-B0. On COCO photos, the
+detector on a DINOv2 backbone found people and furniture far more often than
+YOLO26n, with 0.806 against 0.655 AP on people and 0.437 against 0.158 AP on
+obstacles. On the synthetic validation sets, the order was reversed or the
+gap was negligible. The model that scored best on synthetic images was often
+not the best on real photos. Adding furniture to the data engine raised
+SegFormer's IoU on NYUv2 from 0.367 to 0.482, while its IoU on synthetic
+images stayed at 0.99. Choosing models on real validation photos, even a few
+hundred of them, was necessary.
 
-The building's own floors did not keep that ranking for the floor model.
-SegFormer-B0 beat the DINOv2 probe on floor 14, with 0.860 against 0.813 IoU
-(Table~\ref{tab:real}), and on floor 15 it beat the robot's 196\,px version,
-if not the full-size one. The homes of NYUv2 turned out to be a
-poor stand-in for a university corridor, and the one reliable check on a
-floor model for this building was the building itself. Detection kept its
-order: the detector on a DINOv2 backbone beat YOLO26n on both floors. On the
-corridors the floor models scored about 0.8, between their NYUv2 scores
-near 0.5 and their sim scores near 0.95.
+On the hallway photos, the ranking of the floor models changed. SegFormer-B0
+scored higher than the DINOv2 probe on floor 14, with 0.860 against 0.813 IoU
+(Table~\ref{tab:real}). On floor 15 it scored higher than the robot's 196\,px
+version, though not higher than the full-size one. The homes in NYUv2 turned
+out to be a poor stand-in for a university corridor, and the only reliable
+test of a floor model for this building was a set of photos of this building.
+The ranking of the detectors did not change, and RF-DETR, on its DINOv2
+backbone, scored higher than YOLO26n on both floors. On the corridor photos
+the floor models scored about 0.8, between their scores of about 0.5 on NYUv2
+and about 0.95 on synthetic images.
 
-Depth was the weak link in the closed loop. The depth student is accurate in
-shape, but its scale has to be fitted on each frame from the floor in view.
-Close to a large box little floor remained, the fit drifted, and the box
-appeared 23\,cm farther away than it was. That case accounts for the worst
-floor in Table~\ref{tab:loop}, with 27 of the 40 collisions. The safety
-monitor does not use depth; it relies on the floor mask.
+The depth estimate was the weakest part of perception in the simulated
+missions. The depth student predicts the shape of the scene well, but its
+scale has to be fitted on each frame from the floor in view. Close to a large
+box, little floor remained in view, the fit drifted, and the box appeared
+23\,cm farther away than it was. That case accounts for the worst floor in
+Table~\ref{tab:loop}, with 27 of the 40 collisions. The safety monitor does
+not use depth, and it uses the floor mask instead.
 
-The safety monitor traded time for contact. Over three runs it cut the bumps
-by more than half, from 5.57 to 2.32 per mission, but the robot took longer
-(a median of 21\,s against 12\,s) and reached no more rooms. It did best when
-perception failed in a way it could see. A blackout or a 0.8\,s delay leaves
-it without a fresh mask, and it stopped the robot every time. A wrong depth
-scale leaves the floor mask as it was, and the monitor still removed most of
-the bumps, since an obstacle that depth puts in the wrong place still shows
-as not floor. Dropped frames were the exception: with half the masks
-arriving on time, it rarely stopped at all.
+The safety monitor reduced collisions at the cost of time. Over three runs,
+collisions fell by more than half with the monitor, from 5.57 to 2.32 per
+mission. The robot took longer, though, with a median of 21\,s against 12\,s,
+and it did not reach more rooms. The monitor helped most when perception
+failed in a way that shows up in the floor mask. A blackout or a 0.8\,s delay
+leaves the monitor without a fresh mask, and the monitor stopped the robot
+every time. A wrong depth scale leaves the floor mask unchanged. The monitor
+still prevented most of the collisions, because an obstacle that the depth
+places wrongly is still not floor in the mask. Dropped frames were the
+exception. With half of the masks arriving on time, the monitor rarely
+stopped the robot at all.
 
-The openings showed the limit of a monitor that can only refuse. It stopped
-every fall, 7 missions against none, but the robot reached no more rooms.
-Nav2 never learned about the opening and kept planning across it, so the
-robot was stopped at the edge until Nav2 gave up or the mission timed out. The fix belongs in
-the costmap: the cells that the monitor sees as not floor could be marked as
-obstacles, so that Nav2 plans around them. Training the floor model with
-openings works on the same problem from the perception side. At 0.5\,m it
-called 17\% of an opening floor, where v10 called 91\%.
-It did not change the missions. Without the monitor the mask steers nothing,
-so falls could not drop, and with it the new probe's extra stops and bumps
-were within the noise of a single run.
+The openings showed the limit of a monitor that can only stop the robot. With
+the monitor the robot never fell, against 7 falls in 20 missions without it,
+but it did not reach more rooms. The opening was never added to Nav2's
+costmap, so Nav2 kept planning paths across it, and the robot was stopped at
+the edge until Nav2 aborted or the mission timed out. The fix is a change to
+the costmap. The cells that the monitor holds as not floor could become
+obstacle cells in the costmap, so that Nav2 plans around them. Training the
+floor probe on openings addresses the same problem in perception. At 0.5\,m,
+the new probe predicted floor on 17\% of an opening, where the v10 probe
+predicted floor on 91\%. The missions, however, did not change with the new
+probe. Without the monitor, the floor mask affects the driving only through
+the depth scale fit, so the new probe could not reduce the falls. With the
+monitor, the extra stops and collisions with the new probe were within the
+variation between single runs.
 
-I met the edge budget almost entirely without retraining. Moving the models
-from the CPU to CoreML, shrinking the floor model's input and running the
-three models in parallel took the stack from 290 to about 53\,ms, against a
-budget of 50. Only the input size touched accuracy, by 0.0007 IoU.
+I brought the time per frame from 290\,ms to about 53\,ms, against a budget of
+50\,ms, with three changes. I moved the models from the CPU to CoreML, shrank
+the floor model's input, and ran the three models in parallel. Only the
+smaller input changed the accuracy, by 0.0007 IoU, and none of the three
+changes needed new training.
 
-The work has limits that the numbers above do not show. The robot used the
-simulator's true pose, so I never tested localization errors. The closed loop
-ran only in simulation, on 20 missions per condition, so its rates carry wide
-intervals. Every closed-loop run with the monitor assumed a latency of
-60\,ms, E6.6's p95, because E6.4 measured 118\,ms under load only
-afterwards. At 0.5\,m/s the difference is 2.9\,cm of checked path, inside
-the 0.1\,m margin. The hole shares come from one rendered frame per
-distance. The real photos test perception in one building, at 60 photos per
-floor, and do not test driving. They include a staircase, the real form of a
-drop, but I did not measure how much of it the floor model calls floor: the
-labels mark stairs as not floor without marking them apart from walls and
-furniture. Floor 14 has only 4 people in it, so the
-person AP there rests on 4 boxes. All labels came from one person, with
-SAM's help.
+This work has limits that the numbers above do not show. The robot used the
+simulator's true position, so I did not test errors in localization. I ran
+the missions only in simulation, with 20 missions per condition, so their
+rates have wide confidence intervals. Every mission with the monitor assumed
+a perception latency of 60\,ms, the p95 of the parallel models on an idle
+laptop, because I measured 118\,ms under load only afterwards
+(Table~\ref{tab:states}). At 0.5\,m/s the difference is 2.9\,cm of checked
+path, inside the 0.1\,m margin. The shares for the openings come from one
+rendered frame per distance. The real photos test perception in one building,
+at 60 photos per floor, and they do not test driving. They include a
+staircase, which is the kind of drop that the building has. I did not measure
+on how much of the staircase the floor model predicts floor, because in my
+labels the stairs, walls and furniture are all not floor, and the stairs are
+not marked separately. The floor 14 photos show only 4 people, so the person
+AP there rests on 4 boxes. I made all the labels alone, with the help of
+SAM~2.1.
 
-Against the proposal of November 10, one of the three targets was met. Floor
-IoU on the real test floor reached 0.813 against a target of 0.80. The stack
-ran at 53\,ms per frame, just short of the 20 frames a second asked for, and
+Of the three targets in my proposal of November 10, I met one. The floor IoU on
+the test photos reached 0.813, against a target of 0.80. The three models ran
+at 53\,ms per frame, just short of the 20 frames per second in the target, and
 the robot reached 39 of 60 rooms in the monitor runs, well short of the 90\%
-target. Seven parts of the plan changed. The robot drives generated floor
-plans and not a rebuilt copy of the campus, since a copy needed angled walls
-and the floor plans cannot be published; the real photos connect the work to
-the campus instead. The photos come from one building, with NYUv2 standing in
-for unseen buildings. EfficientViT-B0 gave way to SegFormer-B0, because
-EfficientViT is no longer maintained and has no usable B0 segmentation
-weights. Stereo depth was dropped to keep the robot to one camera, and the
-three hardware budgets became one thread cap (Section~\ref{sec:e6}). The
-randomization ablation and the fine-tune on 50 real photos were cut: every
-real photo was needed for validation or test, and the sim-only retrain would
-have taken a day of machine time. The sweep of top speed against latency,
-up to the proposal's 2\,m/s, gave way to fault injection, which needed the
-same machine hours and says more about the monitor, so the robot kept its
-0.5\,m/s cap. Reading room signs with OCR and the multi-robot extension were
-not attempted.
-% Add the reason if it matters (MPPI vx_max in nav2.yaml).
+target. I changed seven parts of the plan. The robot drives on generated floor
+plans instead of a copy of the campus, because a copy would have needed angled
+walls and the campus floor plans cannot be published. The photos of the
+building connect the work to the campus instead. The photos come from one
+building, and NYUv2 stands in for other buildings. I used SegFormer-B0 instead
+of EfficientViT-B0, because EfficientViT is no longer maintained and does not
+provide usable B0 weights for segmentation. I dropped stereo depth to keep the
+robot to one camera, and I replaced the three hardware budgets with one limit
+of two CPU threads (Section~\ref{sec:e6}). I cut two experiments: removing
+each randomization in turn, and fine-tuning on 50 real photos. The
+fine-tuning needed photos that I had to keep for validation and testing, and
+the retraining for the randomization experiment would have taken a day of
+machine time. I replaced the planned test of top speed against latency, up to
+the proposal's 2\,m/s, with the fault tests of Section~\ref{sec:monitor}. Both
+needed the same machine time, and the fault tests were more useful for judging
+the monitor. The robot therefore kept its top speed of 0.5\,m/s. I did not try
+reading the room signs with OCR or extending the work to several robots.
 
 \section{Conclusion}
 
-With models trained mostly on renders, a single camera found the floor of a
-real corridor well: the robot's floor model reached 0.813 IoU on the test
-floor, above its 0.784 on validation, and the whole stack ran in 53\,ms per
-frame on an idle laptop, just over its 50\,ms budget. Recognizing objects
-carried over far less, and doors and signs from the simulator hardly at all.
-The safety monitor made the robot bump less and kept it out of floor
-openings, at the cost of time and with no more rooms reached, because the
-planner never learned what the monitor saw. The next steps are to feed the
-monitor's refusals into Nav2's costmap, to train doors and signs on real
-images, and to run the stack with real localization on a real robot.
+Models trained mostly on synthetic images found the floor well in photos of a
+university corridor. The robot's floor model reached 0.813 IoU on the test
+photos, above its 0.784 on the validation photos, and the three perception
+models ran in 53\,ms per frame on an idle laptop, just over the 50\,ms budget.
+The detector did far worse on the photos, and it found almost none of the
+doors and signs. With the safety monitor, the robot had fewer collisions and
+never drove into an opening in the floor. It took longer, though, and it did
+not reach more rooms, because the monitor's not-floor cells were never added
+to Nav2's costmap. The next steps are to add the monitor's not-floor cells to
+Nav2's costmap, to train the detector on photos of doors and signs, and to run
+the system with localization on a physical robot.
 
 \section*{Team Contributions}
 
