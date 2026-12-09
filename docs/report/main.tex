@@ -1,4 +1,4 @@
-% Mini FSD: CS5330 final report (IEEE conference format). Due 2026-12-08.
+% Mini FSD: CS5330 final report (IEEE conference format).
 % Build: pixi run report (tectonic). Numbers come from the harness log via
 % minifsd.eval.report, never typed by hand; figures from docs/report/figures.
 % Each section's comment says what it holds and where its numbers come from.
@@ -109,12 +109,15 @@ randomization~\cite{prakash2019structured} keeps the variation but places
 objects where they would plausibly be. My data engine does both. Looks and
 cameras are random, while doors, signs and furniture sit where a building
 puts them. In the floor experiments (Section~\ref{sec:e2}), models learned to
-use texture as a cue for floor, and the randomization had to remove that cue.
+use texture as the cue for floor, because every sim floor was textured and
+every obstacle was plain. I removed that cue by giving the furniture the
+floor's textures.
 
 \emph{Foundation features.} DINOv2~\cite{oquab2023dinov2} learns image
 features without labels, and its paper shows that a linear probe on the
 frozen features does well on segmentation and depth.
-DINOv3~\cite{simeoni2025dinov3} scales the recipe up. Section~\ref{sec:e2} tests whether frozen
+DINOv3~\cite{simeoni2025dinov3} scales the recipe up, but its weights are
+gated, and I used DINOv2 instead. Section~\ref{sec:e2} tests whether frozen
 DINOv2 features carry from sim to real rooms better than
 SegFormer~\cite{xie2021segformer}, a network fine-tuned on sim.
 
@@ -122,8 +125,9 @@ SegFormer~\cite{xie2021segformer}, a network fine-tuned on sim.
 detector, built around an end-to-end head for fast CPU inference.
 RF-DETR~\cite{robinson2026rfdetr} is a real-time detection transformer on a
 DINOv2 backbone. CenterNet~\cite{zhou2019objects} treats each object as the
-peak of a heatmap at its centre. HydraNet-lite's box head is a small
-CenterNet.
+peak of a heatmap at its centre. Section~\ref{sec:e1} compares YOLO26 and
+RF-DETR on the robot's classes, and the box head of HydraNet-lite
+(Section~\ref{sec:e4}) is a small CenterNet.
 
 \emph{Depth.} MiDaS~\cite{ranftl2022midas} trains on mixed datasets with a
 loss that ignores scale and shift, and most zero-shot depth models since then
@@ -138,6 +142,14 @@ recovers geometry from any number of views; I use it on single images.
 many task heads on one backbone to save computation. Kendall
 et~al.~\cite{kendall2018multitask} weigh the tasks' losses by learned
 uncertainty. Section~\ref{sec:e4} tests the same idea with one small backbone on a CPU budget.
+
+\emph{Navigation.} Nav2~\cite{macenski2020marathon} builds costmaps from range
+sensors and plans on them, and the robot uses its Smac
+planner~\cite{macenski2024smac} and MPPI controller~\cite{williams2018mppi}
+(Section~\ref{sec:system}). Its costmaps expect a laser scan or a depth camera.
+I give them depth that the models predict from one colour image instead, and
+Section~\ref{sec:monitor} adds a monitor that stops the robot when the camera
+has not seen floor along its stopping path.
 
 \section{System}
 \label{sec:system}
@@ -427,8 +439,7 @@ randomizes looks and cameras. \emph{DINOv2-S}~\cite{oquab2023dinov2} keeps
 its ViT-S/14 backbone frozen. Only the linear probe from the DINOv2 paper
 trains. It is batch norm and a $1\times1$ convolution on the patch tokens of
 the last four blocks, 6{,}146 weights in all. It trains for 10 epochs at
-$238\times322$, which gives a $17\times23$ patch grid. DINOv3~\cite{simeoni2025dinov3} was my first
-choice, but its weights are gated. Each model trained in under 30 minutes on a
+$238\times322$, which gives a $17\times23$ patch grid. Each model trained in under 30 minutes on a
 T4.
 
 \begin{table*}[t]
@@ -449,14 +460,15 @@ SegFormer marked 21\% of each image as floor when the true share is 11\%, and
 only 42\% of what it called floor was floor. It called a kitchen counter, a
 bed and the shelves over a desk floor (Figure~\ref{fig:e2-overlays}). In v9
 every floor was textured and every obstacle a flat colour, and SegFormer
-learned to use texture as the cue. DINOv2's errors went the other way. It
+learned to use texture as the cue. DINOv2 erred the other way and
 missed more floor than it wrongly added.
 
 I then retrained both models on v10, which adds furniture
 (Section~\ref{sec:data}). SegFormer gained the most, from 0.367 to 0.482 IoU
 and from 0.42 to 0.55 precision. DINOv2 rose from 0.466 to 0.516, with higher
-precision and recall, and stayed the best model on real rooms. Sim scores
-hardly moved, and only the real validation images showed this gain.
+precision and recall, and stayed the best model on real rooms. Sim IoU
+moved by at most 0.005 (Table~\ref{tab:e2}). Only the real validation images
+showed the gain.
 
 \begin{figure*}[t]
 \centering
@@ -524,17 +536,18 @@ RF-DETR Nano transferred to real images far better than YOLO26n, and only
 YOLO26n fit the budget (Table~\ref{tab:e1}). On sim both were near the
 ceiling, at 0.962 and 0.933 mAP, with every class above 0.89. On COCO RF-DETR
 found people at 0.806 AP against YOLO26n's 0.655, and real furniture at 0.437
-against 0.158. The 5{,}000 COCO images in its training set contain
-real chairs and couches, yet YOLO26n learned v10's boxes and tables far
-better. The floor models behaved the same way. There too the model on DINOv2
-features did better on real images than the one trained end to end.
+against 0.158. Both trained on the same 5{,}000 COCO images, which label
+real chairs and couches as obstacles, yet YOLO26n learned v10's boxes and
+tables far better than the real furniture. The floor models showed the same
+pattern, and there too the model on DINOv2 features did better on real images
+than the one trained end to end.
 
 YOLO26n ran in 21\,ms per image, inside the budget on its own, and RF-DETR
 Nano in 246\,ms, almost five times over it. The budget rule picks YOLO26n,
 and I accept its lower AP on real people. The real photos
 (Section~\ref{sec:real}) report person and obstacle recall separately to
-measure that loss. Whether COCO's unlabelled doors hurt door AP on real hallways is
-also a question for the photos. YOLO26n is AGPL-3.0, while the rest of the
+measure that loss. The real photos also test whether COCO's unlabelled doors hurt
+door AP in hallways. YOLO26n is AGPL-3.0, while the rest of the
 project is Apache-2.0. Running it through ONNX keeps Ultralytics' code out of
 my runtime, but the trained model is still under AGPL-3.0.
 
