@@ -14,13 +14,13 @@ Recognition and Computer Vision) at Northeastern University; the write-up is in
 
 ![The robot driving to room 103: its camera, depth and detections on the left, and Nav2's costmap and planned path on the right](docs/images/drive.gif)
 
-| Result                                                        | Value               |
-| ------------------------------------------------------------- | ------------------- |
-| Floor IoU on a real test floor, scored once                   | 0.813               |
-| Perception time per frame, all three models, idle M1          | 53 ms (from 290 ms) |
-| Bumps per mission with the safety monitor, 60 paired missions | 2.32 (5.57 without) |
-| Falls into floor openings with the monitor                    | none                |
-| Tests (pytest and Hypothesis property tests)                  | about 670           |
+| Result                                                      | Value               |
+| ----------------------------------------------------------- | ------------------- |
+| Floor IoU on a real test floor, scored once                 | 0.813               |
+| Perception time per frame, all three models, idle M1        | 53 ms (from 290 ms) |
+| Collisions per mission with the safety monitor, 60 missions | 2.32 (5.57 without) |
+| Falls into floor openings with the monitor                  | none                |
+| Tests (pytest and Hypothesis property tests)                | about 720           |
 
 ## Contents
 
@@ -75,9 +75,11 @@ a second per photo on a laptop CPU:
 2 photos, results in runs/demo/
 ```
 
-On an Apple Silicon Mac, leave out `--variant fp32` to run the robot's own
-configuration (CoreML, floor model at 196 px). That takes about 95 ms a photo,
-after a one-time compile of about 90 s.
+On an Apple Silicon Mac, leave out `--variant fp32` to run the robot's
+configuration (CoreML, with the floor model at 196 px). The first run spends
+about 90 s compiling the models. After that the models take about 95 ms per
+photo. The time that the demo prints also includes resizing the photo and
+drawing the overlays, so a 12 MP phone photo shows 0.5 to 1 s.
 
 ### Drive the robot
 
@@ -90,7 +92,7 @@ cd mini-fsd
 pixi install                                   # the long step, see the table above
 curl -LO https://github.com/SegunAdewola/mini-fsd/releases/download/v1.0/models-demo.zip
 unzip models-demo.zip
-pixi run test                                  # optional: about 670 tests, ends "passed"
+pixi run test                                  # optional: about 720 tests, ends "passed"
 ```
 
 Start the simulator, Nav2, the camera models and the safety monitor:
